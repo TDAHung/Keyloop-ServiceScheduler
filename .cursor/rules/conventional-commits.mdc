@@ -1,0 +1,59 @@
+---
+description: Write git commit messages following Conventional Commits 1.0.0. Apply whenever creating, suggesting, or reviewing a commit message.
+alwaysApply: true
+---
+
+# Commit Messages: Conventional Commits 1.0.0
+
+Spec: https://www.conventionalcommits.org/en/v1.0.0/
+
+## Structure
+
+```
+<type>[optional scope][!]: <description>
+
+[optional body]
+
+[optional footer(s)]
+```
+
+## Types
+
+- `feat`: a new feature (correlates with a SemVer MINOR bump)
+- `fix`: a bug fix (correlates with a SemVer PATCH bump)
+- `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`: other changes, with no SemVer impact unless they're breaking
+
+## Rules
+
+- **Header**: type is lowercase and followed by `: ` (a colon and a space). Use the imperative mood ("add", not "added"), no trailing period, ≤ 72 chars.
+- **Scope** (optional): a noun in parentheses naming the area affected, e.g. `api`, `controllers`, `models`, `services`, `tests`, `deps`.
+- **Body** (optional): one blank line after the header. Explain *what* and *why*, not *how*. Wrap at 72 chars.
+- **Footers** (optional): one blank line after the body. Format is `Token: value` or `Token #value`, with `-` in place of spaces in tokens (e.g. `Reviewed-by: Name`, `Refs: #123`).
+- **Breaking changes**: add `!` before the colon, add a `BREAKING CHANGE: <description>` footer, or both. `BREAKING CHANGE` must be uppercase.
+- One logical change per commit. If a change fits more than one type, split it into several commits.
+
+## Examples
+
+```
+feat(api): add endpoint to book a service appointment
+```
+
+```
+fix(services): prevent double-booking of the same time slot
+
+Overlapping slots were accepted when two requests arrived at once.
+Check availability inside the same transaction as the insert.
+
+Refs: #42
+```
+
+```
+feat(api)!: require dealer id on appointment requests
+
+BREAKING CHANGE: POST /appointments now returns 400 without dealerId.
+```
+
+```
+❌ Fixed bug.            ✅ fix(models): handle null vehicle mileage
+❌ Feat: Added tests     ✅ test(services): cover slot availability rules
+```

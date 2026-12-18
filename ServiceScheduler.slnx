@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/SolutionsItems/">
+    <File Path=".dockerignore" />
+    <File Path=".editorconfig" />
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="docker-compose.yml" />
+    <File Path="README.md" />
+  </Folder>
+  <Project Path="Src/ServiceScheduler.Api/ServiceScheduler.Api.csproj" Id="6a5efd8c-5acd-4602-9a66-f43b5ee14386" DisplayName="ServiceScheduler.Api" />
+  <Project Path="Tests/ServiceScheduler.Api.Tests/ServiceScheduler.Api.Tests.csproj" Id="75d4b2c5-3348-4317-9b04-9df963ff02d7" />
+</Solution>
