@@ -14,6 +14,7 @@ ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Directory.Build.props","."]
 COPY ["Directory.Packages.props","."]
+COPY ["Src/ModelContracts/ModelContracts.csproj","Src/ModelContracts/"]
 COPY ["Src/ServiceScheduler.Api/ServiceScheduler.Api.csproj","Src/ServiceScheduler.Api/"]
 RUN dotnet restore "./Src/ServiceScheduler.Api/ServiceScheduler.Api.csproj"
 COPY . .
