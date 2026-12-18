@@ -1,68 +1,32 @@
-using System.Diagnostics;
-using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Mvc;
-using ModelContracts.Common;
-using ServiceScheduler.Api.Extensions;
+using ServiceScheduler.Api.Middlewares;
 
-var builder = WebApplication.CreateBuilder(args);
+namespace ServiceScheduler.Api;
 
-builder.Services
-    .AddControllers()
-    .ConfigureApiBehaviorOptions(o =>
+static class Program
+{
+    static void Main(string[] args)
     {
-        o.InvalidModelStateResponseFactory = context =>
+        var builder = WebApplication.CreateBuilder(args);
+
+        builder.Services.AddControllers();
+
+        builder.Services.AddOpenApi();
+
+        var app = builder.Build();
+
+        // Middlewares
+        app.UseTraceIdResponseHeaderMiddleware();
+
+        // Configure the HTTP request pipeline.
+        if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local"))
         {
-            var details = context.ModelState
-                .Where(e => e.Value is { Errors.Count: > 0 })
-                .Select(e => $"{e.Key}: {string.Join(" ", e.Value!.Errors.Select(x => x.ErrorMessage))}");
+            app.MapOpenApi();
+        }
 
-            return ApiResponse<object?>
-                .SetError(ApiResponseErrorCode.ValidationFailed, string.Join("; ", details))
-                .ToActionResult();
-        };
-    });
+        app.UseHttpsRedirection();
 
-builder.Services.AddOpenApi();
+        app.MapControllers();
 
-var app = builder.Build();
-
-app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
-{
-    var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error ?? new Exception("Unknown error");
-    var logger = context.RequestServices.GetRequiredService<ILogger<Program>>();
-
-    var response = ApiResponse<object?>.SetException(exception, logger, endpoint: context.Request.Path);
-    if (!app.Environment.IsDevelopment())
-        response.DetailMessage = string.Empty;
-
-    context.Response.StatusCode = response.HttpStatusCode;
-    await context.Response.WriteAsJsonAsync(response, context.RequestServices
-        .GetRequiredService<Microsoft.Extensions.Options.IOptions<JsonOptions>>().Value.JsonSerializerOptions);
-}));
-
-app.Use((context, next) =>
-{
-    var traceId = Activity.Current?.TraceId.ToString() ?? ActivityTraceId.CreateRandom().ToString();
-    context.Response.OnStarting(() =>
-    {
-        context.Response.Headers["X-Trace-Id"] = traceId;
-        return Task.CompletedTask;
-    });
-    return next(context);
-});
-
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
+        app.Run();
+    }
 }
-
-app.UseHttpsRedirection();
-
-app.UseAuthorization();
-
-app.MapControllers();
-
-app.Run();
-
-public partial class Program;
