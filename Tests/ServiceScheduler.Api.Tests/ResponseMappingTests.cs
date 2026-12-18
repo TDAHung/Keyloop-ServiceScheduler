@@ -31,11 +31,11 @@ public class ResponseMappingTests
     [InlineData(ApiResponseErrorCode.DatabaseError, 500)]
     [InlineData(ApiResponseErrorCode.AppointmentFailed, 500)]
     [InlineData(ApiResponseErrorCode.ExceptionError, 500)]
-    public void Error_codes_map_to_http_status(ApiResponseErrorCode code, int expected)
+    public void Error_Codes_Map_To_Http_Status(ApiResponseErrorCode code, int expected)
         => Assert.Equal(expected, ServiceResponse<AppointmentDto>.SetError(code).ToApiResponse().HttpStatusCode);
 
     [Fact]
-    public void Created_service_response_becomes_201_with_location_and_envelope()
+    public void Created_Service_Response_Becomes_201_With_Location_And_Envelope()
     {
         var dto = new AppointmentDto(Guid.NewGuid(), "Confirmed");
         var service = ServiceResponse<AppointmentDto>.SetSuccess(dto, ApiResponseSuccessCode.Created);
@@ -51,7 +51,7 @@ public class ResponseMappingTests
     }
 
     [Fact]
-    public void Failure_becomes_error_envelope_with_description_and_detail()
+    public void Failure_Becomes_Error_Envelope_With_Description_And_Detail()
     {
         ServiceResponse<AppointmentDto> service = ApiResponseErrorCode.NoBayAvailable;
 
@@ -66,7 +66,7 @@ public class ResponseMappingTests
     }
 
     [Fact]
-    public void Empty_collection_success_is_reported_as_no_records()
+    public void Empty_Collection_Success_Is_Reported_As_No_Records()
     {
         var body = ServiceResponse<IReadOnlyList<AppointmentDto>>.SetSuccess([]).ToApiResponse();
 
@@ -76,14 +76,14 @@ public class ResponseMappingTests
     }
 
     [Fact]
-    public void Custom_success_message_replaces_the_description()
+    public void Custom_Success_Message_Replaces_The_Description()
     {
         var body = ServiceResponse<string>.SetSuccess("x", ApiResponseSuccessCode.Success, "Booked for 09:00").ToApiResponse();
         Assert.Equal("Booked for 09:00", body.Message);
     }
 
     [Fact]
-    public void Map_transforms_success_and_passes_failure_through()
+    public void Map_Transforms_Success_And_Passes_Failure_Through()
     {
         var ok = ServiceResponse<int>.SetSuccess(2, ApiResponseSuccessCode.Created).Map(x => x * 10);
         var failed = ServiceResponse<int>.SetError(ApiResponseErrorCode.NotFound, "no such id").Map(x => x * 10);
@@ -96,7 +96,7 @@ public class ResponseMappingTests
     }
 
     [Fact]
-    public void Exceptions_are_classified_for_postgres_and_cancellation()
+    public void Exceptions_Are_Classified_For_Postgres_And_Cancellation()
     {
         Assert.Equal(ApiResponseErrorCode.RequestCancelled, Classify(new OperationCanceledException()));
         Assert.Equal(ApiResponseErrorCode.DatabaseUnavailable, Classify(new NpgsqlException("connection refused")));
@@ -116,7 +116,7 @@ public class ResponseMappingTests
     }
 
     [Fact]
-    public void Envelope_serialises_as_pascal_case_without_the_exception()
+    public void Envelope_Serialises_As_Pascal_Case_Without_The_Exception()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
@@ -136,7 +136,7 @@ public class ResponseMappingTests
 public class ApiPipelineTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
     [Fact]
-    public async Task Every_response_has_an_x_trace_id_header()
+    public async Task Every_Response_Has_An_X_Trace_Id_Header()
     {
         var client = factory.CreateClient();
 
