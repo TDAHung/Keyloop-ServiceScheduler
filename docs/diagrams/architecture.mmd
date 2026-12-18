@@ -1,0 +1,72 @@
+---
+title: Unified Service Scheduler - Architecture
+config:
+  flowchart:
+    subGraphTitleMargin:
+      top: 4
+      bottom: 24
+---
+flowchart TB
+    Client["Client stub<br/>Swagger UI · .http · cURL"]
+    GW["API Gateway (external)<br/>auth · versioning /v1.0.1/api/… → /api/…"]
+
+    subgraph Host["ServiceScheduler.Api (stateless, scales out)"]
+        direction TB
+        MW["Middleware<br/>X-Trace-Id · request log · timeouts · ApiResponse errors"]
+        CTRL["Controllers (unversioned)<br/>Appointments · Availability"]
+        subgraph App["Application"]
+            direction TB
+            BOOK["BookAppointment<br/>Handler"]
+            AVQ["GetAvailability<br/>Query"]
+            IDEM["Idempotency<br/>Guard"]
+            VAL["Validators"]
+        end
+        subgraph Dom["Domain · no dependencies"]
+            direction TB
+            TS["TimeSlot<br/>overlap rule"]
+            CALC["Availability<br/>Calculator"]
+            ALLOC["Allocation<br/>Policy"]
+        end
+        subgraph Infra["Infrastructure"]
+            direction TB
+            DB["SchedulerDbContext<br/>EF Core 10"]
+            WR["AppointmentWriter<br/>23P01 → error code"]
+            SEED["Migrations<br/>+ seed"]
+            JOB["Idempotency<br/>cleanup job"]
+        end
+        MW --> CTRL --> App
+        App --> Dom
+        App --> Infra
+    end
+
+    PG[("PostgreSQL 17<br/>exclusion constraints<br/>tstzrange '[)'")]
+
+    subgraph Obs["Observability"]
+        direction TB
+        COL["OTel Collector"]
+        TEMPO[("Tempo<br/>traces")]
+        PROM[("Prometheus<br/>metrics")]
+        LOKI[("Loki<br/>logs")]
+        GRAF["Grafana"]
+        COL -->|"OTLP"| TEMPO
+        COL -.->|"scraped"| PROM
+        TEMPO --> GRAF
+        PROM --> GRAF
+        LOKI --> GRAF
+    end
+
+    Client -->|"HTTPS JSON · Idempotency-Key<br/>traceparent / X-Trace-Id"| GW
+    GW -->|"/api/… · X-Forwarded-Prefix"| MW
+    Infra -->|"Npgsql pool"| PG
+    Host -. "OTLP traces + metrics · Serilog logs" .-> Obs
+
+    classDef api fill:#dae8fc,stroke:#6c8ebf,color:#1a1a1a
+    classDef domain fill:#d5e8d4,stroke:#82b366,color:#1a1a1a
+    classDef data fill:#fff2cc,stroke:#d6b656,color:#1a1a1a
+    classDef obs fill:#f5f5f5,stroke:#999999,color:#1a1a1a
+    classDef client fill:#e1d5e7,stroke:#9673a6,color:#1a1a1a
+    class MW,CTRL,BOOK,AVQ,IDEM,VAL,DB,WR,SEED,JOB api
+    class TS,CALC,ALLOC domain
+    class PG data
+    class COL,TEMPO,PROM,LOKI,GRAF obs
+    class Client,GW client
