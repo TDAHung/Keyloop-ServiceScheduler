@@ -374,6 +374,22 @@ Input-format errors found by ASP.NET Core before the controller runs, and any ex
 | Customers and vehicles | They are created in advance by seed data. The vehicle must belong to the customer. |
 | Security | Authentication is done by the gateway and is out of scope for this service. |
 
+### 3.10 Security along the data flow
+
+This service books appointments and returns customer and vehicle details, so it must protect that data, reject harmful input, and never let a fault expose internal details. Authentication is done by the API gateway; everything else in this section is the service's own responsibility.
+
+The design was reviewed against the [OWASP API Security Top 10](https://owasp.org/API-Security/). These are the risks that apply to this service:
+
+| Risk (OWASP) | Where it applies here | How it is handled |
+|---|---|---|
+| **API1** Broken object level authorization | `GET /api/appointments/{Id}` returns customer and vehicle details to anyone who knows the ID. | The gateway authenticates every caller, and the service is not reachable except through it. Before production, the service also checks that the caller is allowed to see that appointment. Appointment IDs are UUIDv7, which are hard to guess but reveal when the appointment was created, so they are not treated as a secret. |
+| **API3** Broken object property level authorization | Responses could include more data than the client needs. | Responses are built from DTOs, never from database entities. Only the fields in the API contract are returned. Clients cannot set server-owned fields such as `EndTime`, `Status`, the bay or the technician. |
+| **API4** Unrestricted resource consumption | A flood of booking requests could overload the database. | Each request is stopped after 10 seconds, the request body has a size limit, and the database lock wait is capped at 3 seconds. Rate limiting per client is done at the gateway. |
+| **API8** Security misconfiguration | Development settings could reach a real environment, or errors could expose internals. | Swagger UI and the OpenAPI document are only served in Development. Unexpected errors return an empty `DetailMessage` outside Development. The Development-only settings in Docker Compose (Grafana anonymous admin, PostgreSQL published on port 5432, default passwords) are for local use only. |
+| **API9** Improper inventory management | Old or undocumented endpoints stay exposed. | Every endpoint is in `openapi.yaml`, and the gateway only routes the versions it publishes. |
+| **Injection** | Text and IDs from the request reach SQL queries. | All database access goes through EF Core, which sends values as parameters. IDs are bound as GUIDs, so any other text is rejected before it reaches the database. |
+| **Data exposure in logs** | Personal data could end up in log files. | Logs contain IDs only, never names, emails, phone numbers, VINs or request bodies. |
+
 ---
 
 ## 4. Technologies and why I chose them
@@ -394,25 +410,8 @@ Input-format errors found by ASP.NET Core before the controller runs, and any ex
 | **Docker Compose** | Running everything locally | One command starts the API, the database and the full monitoring stack. |
 | **OpenAPI and Swagger UI** | API documentation and a simple client | Generated from the code by ASP.NET Core. Swagger UI lets anyone try the API in a browser, which serves as the client stub. |
 | **xUnit, Testcontainers and WebApplicationFactory** | Automated tests | Tests run against a real PostgreSQL in Docker. The double-booking protection depends on real database behaviour, so it cannot be tested with an in-memory fake. |
-| **Health check endpoints** | `/health/live` and `/health/ready` | Let Docker or a container platform know when the service is running and when it can reach the database. |
+| **gitleaks, Trivy and OWASP ZAP** | Security testing | Free, widely used tools that each cover one layer: gitleaks finds secrets in the git history, Trivy finds known vulnerabilities and risky settings in the Docker image and configuration, and ZAP attacks the running API using its OpenAPI description. All three run in Docker, so nothing needs installing. |
 | **SonarQube for IDE** | Static code analysis in the editor | Finds bugs, security vulnerabilities, security hotspots and code smells in the C# code while it is being written, with no server to run. |
-
-### 4.1 Code quality with SonarQube for IDE
-
-All C# code is analysed with SonarQube for IDE (formerly SonarLint), including code written with AI help. It is an extension that runs inside the IDE, so there is no SonarQube server, database, account or token.
-
-| Topic | How it works |
-|---|---|
-| Where it runs | In the developer's IDE: Visual Studio 2022, Visual Studio Code, Cursor or JetBrains Rider. Analysis runs locally; no code leaves the machine. |
-| Setup | Install the *SonarQube for IDE* extension from the IDE's marketplace and open the solution. No repository files or Docker services are needed. Installation steps are in the README. |
-| When it runs | Automatically, each time a C# file is opened or changed. |
-| What is analysed | The files open in the editor, across all projects under `Src/` and `Tests/`. |
-| How issues are shown | Underlined in the code and listed in the IDE's problem list (Error List or Problems panel), each with a rule explanation and, where available, a quick fix. |
-| How I use it | Before each commit I open the changed files and clear the new issues they report. |
-| What it checks here | Unused or unreachable code, missing `await` and blocking calls such as `.Result`, `CancellationToken` not passed on, empty `catch` blocks, exceptions that are swallowed, hard-coded secrets, logging of sensitive data, and overly complex methods. |
-| Limits | It checks one file at a time as it is edited. It does not measure test coverage or duplicated code across the project, and it has no quality gate; tests and code review cover those. |
-
----
 
 ## 5. Observability strategy
 
@@ -526,4 +525,4 @@ I did not accept AI claims about database or library behaviour without evidence.
 
 The remaining claims, such as how PostgreSQL behaves when two transactions clash, how retries interact with transactions, and how the trace ID is picked up from request headers, will be proven by automated tests against a real database in Testcontainers. I will check that each test fails when the protection it covers is removed, so I know it really catches the problem.
 
-AI-generated code is also checked with SonarQube for IDE (see 4.1), the same as code I write by hand. AI tools can produce code that compiles and passes its own tests but still has problems, such as a missing `await`, a `CancellationToken` that is not passed on, or an exception that is caught and ignored. SonarQube for IDE flags these in the editor as soon as the code is opened, so I fix them before committing.
+AI-generated code is also checked with SonarQube for IDE, the same as code I write by hand. AI tools can produce code that compiles and passes its own tests but still has problems, such as a missing `await`, a `CancellationToken` that is not passed on, or an exception that is caught and ignored. SonarQube for IDE flags these in the editor as soon as the code is opened, so I fix them before committing.
