@@ -352,13 +352,13 @@ For a booking, the result travels back like this:
 1. The booking handler checks the booking rules. If one is broken, for example the start time is in the past, it returns a failed `ServiceResponse` with code `1404` StartTimeInPast. Nothing is thrown.
 2. If no bay or qualified technician is free, it returns a failed `ServiceResponse` with code `1300` NoBayAvailable.
 3. If the appointment is saved, it returns a successful `ServiceResponse` with the appointment as `Data` and code `2` Created.
-4. The controller converts the `ServiceResponse` in a single step. It copies `Success`, `Code`, `Message`, `DetailMessage` and `Data` into an `ApiResponse`, picks the HTTP status from the code, and for a `201` sets the `Location` header to `/api/appointments/{Id}`.
+4. The controller calls `ToApiResponse()` on the `ServiceResponse`. This copies `Success`, `Code`, `Message`, `DetailMessage` and `Data` into an `ApiResponse` and picks the HTTP status from the code. The controller returns that `ApiResponse` directly, with its `HttpStatusCode` as the response status, and for a `201` it also sets the `Location` header to `/api/appointments/{Id}`.
 
 The controller holds no `if`/`else` logic for outcomes, so every endpoint maps results to HTTP in the same way.
 
 Input-format errors found by ASP.NET Core before the controller runs, and any exception that escapes a controller, are also returned as an `ApiResponse` (`1002` and `5xx` codes), so the client only ever has to handle one body shape.
 
-`ApiResponse`, `ServiceResponse`, the codes and the exception mapper live in their own project, [ModelContracts](../Src/ModelContracts/Common/). It has no ASP.NET Core dependency, so the Application and API layers can both reference it. Only the last step, turning an `ApiResponse` into an MVC `IActionResult`, needs ASP.NET Core, so it stays in the API project ([ApiResponseActionResults.cs](../Src/ServiceScheduler.Api/Extensions/ApiResponseActionResults.cs)).
+`ApiResponse`, `ServiceResponse`, the codes and the exception mapper live in their own project, [ModelContracts](../Src/ModelContracts/Common/). It has no ASP.NET Core dependency, so the Application and API layers can both reference it. Controllers return the `ApiResponse` from `ToApiResponse()` directly, so the API project needs no extra mapping code.
 
 ### 3.9 Booking rules
 
