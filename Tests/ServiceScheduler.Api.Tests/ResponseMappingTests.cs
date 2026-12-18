@@ -1,12 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using ServiceScheduler.Api.Extensions;
 using ModelContracts.Common;
+using Npgsql;
+// Program is a static class, which cannot be a type argument. WebApplicationFactory only needs
+// a public type from the API assembly to find its entry point, so the middleware stands in for it.
+using ApiEntryPoint = ServiceScheduler.Api.Middlewares.TraceIdResponseHeaderMiddleware;
 
 namespace ServiceScheduler.Api.Tests;
 
@@ -35,15 +36,14 @@ public class ResponseMappingTests
         => Assert.Equal(expected, ServiceResponse<AppointmentDto>.SetError(code).ToApiResponse().HttpStatusCode);
 
     [Fact]
-    public void Created_Service_Response_Becomes_201_With_Location_And_Envelope()
+    public void Created_Service_Response_Becomes_201_With_Envelope()
     {
         var dto = new AppointmentDto(Guid.NewGuid(), "Confirmed");
         var service = ServiceResponse<AppointmentDto>.SetSuccess(dto, ApiResponseSuccessCode.Created);
 
-        var result = Assert.IsType<CreatedResult>(service.ToActionResult(a => $"/api/appointments/{a.Id}"));
-        var body = Assert.IsType<ApiResponse<AppointmentDto>>(result.Value);
+        var body = service.ToApiResponse();
 
-        Assert.Equal($"/api/appointments/{dto.Id}", result.Location);
+        Assert.Equal(201, body.HttpStatusCode);
         Assert.True(body.Success);
         Assert.Equal((int)ApiResponseSuccessCode.Created, body.Code);
         Assert.Equal("Resource created successfully.", body.Message);
@@ -55,10 +55,9 @@ public class ResponseMappingTests
     {
         ServiceResponse<AppointmentDto> service = ApiResponseErrorCode.NoBayAvailable;
 
-        var result = Assert.IsType<ObjectResult>(service.ToActionResult());
-        var body = Assert.IsType<ApiResponse<AppointmentDto>>(result.Value);
+        var body = service.ToApiResponse();
 
-        Assert.Equal(409, result.StatusCode);
+        Assert.Equal(409, body.HttpStatusCode);
         Assert.False(body.Success);
         Assert.Equal(1300, body.Code);
         Assert.Equal("No service bay is free for the requested time.", body.Message);
@@ -133,7 +132,7 @@ public class ResponseMappingTests
     }
 }
 
-public class ApiPipelineTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class ApiPipelineTests(WebApplicationFactory<ApiEntryPoint> factory) : IClassFixture<WebApplicationFactory<ApiEntryPoint>>
 {
     [Fact]
     public async Task Every_Response_Has_An_X_Trace_Id_Header()

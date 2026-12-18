@@ -4,8 +4,8 @@ namespace ModelContracts.Common;
 /// <summary>
 /// The Result pattern for the service layer: every service method returns a <see cref="ServiceResponse{T}"/> instead of
 /// throwing for expected outcomes (validation, not found, booking conflict, business rule). Exceptions are kept for the
-/// unexpected. The service knows nothing about HTTP; the controller turns this into an <see cref="ApiResponse{T}"/> and a
-/// status code with <c>ToActionResult()</c> (API project, <c>Extensions/ApiResponseActionResults.cs</c>).
+/// unexpected. The service knows nothing about HTTP; the controller calls <c>ToApiResponse()</c> and returns the resulting
+/// <see cref="ApiResponse{T}"/> directly, with its <see cref="ApiResponse{T}.HttpStatusCode"/> as the response status.
 /// </summary>
 public sealed class ServiceResponse<T>
 {
