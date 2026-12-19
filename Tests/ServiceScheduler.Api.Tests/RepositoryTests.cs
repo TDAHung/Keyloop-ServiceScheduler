@@ -109,6 +109,37 @@ public class RepositoryTests(DatabaseFixture database) : IClassFixture<DatabaseF
     }
 
     [Fact]
+    public async Task Service_Type_From_Another_Dealership_Is_Rejected_By_The_Database()
+    {
+        var seed = await database.SeedAsync();
+        var appointment = NewAppointment(seed, NineOClock);
+        appointment.ServiceTypeId = seed.ServiceTypeElsewhere;
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(appointment));
+
+        var postgres = Assert.IsType<PostgresException>(error.InnerException);
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, postgres.SqlState);
+        Assert.Equal("fk_appointments_service_types_dealership_id_service_type_id", postgres.ConstraintName);
+    }
+
+    [Fact]
+    public async Task Service_Type_Code_Is_Unique_Within_A_Dealership_But_Not_Across_Dealerships()
+    {
+        var seed = await database.SeedAsync();
+        var code = $"CODE_{Guid.NewGuid():N}";
+
+        // Two dealerships can each have a service type with the same code.
+        await AddServiceTypeAsync(seed.DealershipId, code);
+        await AddServiceTypeAsync(seed.OtherDealershipId, code);
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => AddServiceTypeAsync(seed.DealershipId, code));
+
+        var postgres = Assert.IsType<PostgresException>(error.InnerException);
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, postgres.SqlState);
+        Assert.Equal("ix_service_types_dealership_id_code", postgres.ConstraintName);
+    }
+
+    [Fact]
     public async Task Qualified_Technicians_Are_Active_Skilled_And_At_The_Dealership()
     {
         var seed = await database.SeedAsync();
@@ -191,6 +222,17 @@ public class RepositoryTests(DatabaseFixture database) : IClassFixture<DatabaseF
 
         Assert.Equal([live.Key], remaining);
     }
+
+    private Task AddServiceTypeAsync(Guid dealershipId, string code)
+        => database.InScopeAsync(async services =>
+        {
+            var repository = services.GetRequiredService<IServiceTypeRepository>();
+            await repository.AddAsync(new ServiceType
+            {
+                Id = Guid.NewGuid(), DealershipId = dealershipId, Code = code, Name = "Test", DurationMinutes = 30
+            });
+            await repository.SaveChangesAsync();
+        });
 
     private Task<Appointment> SaveAsync(Appointment appointment)
         => database.InScopeAsync(async services =>

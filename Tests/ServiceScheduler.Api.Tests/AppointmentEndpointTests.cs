@@ -155,6 +155,8 @@ public class AppointmentEndpointTests(DatabaseFixture database)
         await AssertRuleAsync(ApiResponseErrorCode.OutsideOpeningHours, NewRequest(seed, TestTimes.FutureStart(hourUtc: 17, minute: 30)));
         await AssertRuleAsync(ApiResponseErrorCode.ReferenceNotFound, NewRequest(seed, start) with { DealershipId = Guid.NewGuid() });
         await AssertRuleAsync(ApiResponseErrorCode.ReferenceNotFound, NewRequest(seed, start) with { VehicleId = Guid.NewGuid() });
+        // A service type of another dealership does not exist at this one.
+        await AssertRuleAsync(ApiResponseErrorCode.ReferenceNotFound, NewRequest(seed, start, seed.VehicleA, seed.ServiceTypeElsewhere));
         await AssertRuleAsync(ApiResponseErrorCode.VehicleNotOwnedByCustomer, NewRequest(seed, start, seed.OtherCustomerVehicle));
         await AssertRuleAsync(ApiResponseErrorCode.NoQualifiedTechnician, NewRequest(seed, start, seed.VehicleA, seed.UnstaffedServiceTypeId));
 

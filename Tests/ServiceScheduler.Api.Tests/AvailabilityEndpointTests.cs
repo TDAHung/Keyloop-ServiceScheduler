@@ -91,6 +91,8 @@ public class AvailabilityEndpointTests(DatabaseFixture database)
 
         var unknownDealership = await _api.GetAvailabilityAsync(
             $"DealershipId={Guid.NewGuid()}&ServiceTypeId={seed.ServiceTypeId}&Date={date:yyyy-MM-dd}");
+        var serviceTypeOfAnotherDealership = await _api.GetAvailabilityAsync(
+            $"DealershipId={seed.DealershipId}&ServiceTypeId={seed.ServiceTypeElsewhere}&Date={date:yyyy-MM-dd}");
         var missingDate = await _api.GetAvailabilityAsync(
             $"DealershipId={seed.DealershipId}&ServiceTypeId={seed.ServiceTypeId}");
         var badDate = await _api.GetAvailabilityAsync(
@@ -98,6 +100,9 @@ public class AvailabilityEndpointTests(DatabaseFixture database)
 
         Assert.Equal(422, unknownDealership.Status);
         Assert.Equal(ApiResponseErrorCode.ReferenceNotFound, unknownDealership.ErrorCode);
+
+        Assert.Equal(422, serviceTypeOfAnotherDealership.Status);
+        Assert.Equal(ApiResponseErrorCode.ReferenceNotFound, serviceTypeOfAnotherDealership.ErrorCode);
 
         Assert.Equal(400, missingDate.Status);
         Assert.Equal(ApiResponseErrorCode.ValidationFailed, missingDate.ErrorCode);

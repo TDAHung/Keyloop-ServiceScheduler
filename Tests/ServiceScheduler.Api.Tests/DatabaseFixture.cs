@@ -55,12 +55,14 @@ public sealed class DatabaseFixture : WebApplicationFactory<ApiEntryPoint>, IAsy
     {
         var unique = Guid.NewGuid().ToString("N").ToUpperInvariant();
 
-        var serviceType = new ServiceType { Id = Guid.NewGuid(), Code = $"OIL_{unique}", Name = "Oil change", DurationMinutes = 60 };
-        var otherServiceType = new ServiceType { Id = Guid.NewGuid(), Code = $"MOT_{unique}", Name = "MOT", DurationMinutes = 45 };
-        var unstaffedServiceType = new ServiceType { Id = Guid.NewGuid(), Code = $"TYRE_{unique}", Name = "Tyres", DurationMinutes = 30 };
-
         var dealership = NewDealership("North");
         var otherDealership = NewDealership("South");
+
+        // A service type belongs to one dealership. The last one is offered by the other dealership only.
+        var serviceType = new ServiceType { Id = Guid.NewGuid(), DealershipId = dealership.Id, Code = $"OIL_{unique}", Name = "Oil change", DurationMinutes = 60 };
+        var otherServiceType = new ServiceType { Id = Guid.NewGuid(), DealershipId = dealership.Id, Code = $"MOT_{unique}", Name = "MOT", DurationMinutes = 45 };
+        var unstaffedServiceType = new ServiceType { Id = Guid.NewGuid(), DealershipId = dealership.Id, Code = $"TYRE_{unique}", Name = "Tyres", DurationMinutes = 30 };
+        var serviceTypeElsewhere = new ServiceType { Id = Guid.NewGuid(), DealershipId = otherDealership.Id, Code = $"OIL_{unique}", Name = "Oil change", DurationMinutes = 60 };
 
         var bayA = new ServiceBay { Id = Guid.NewGuid(), DealershipId = dealership.Id, Name = "Bay A" };
         var bayB = new ServiceBay { Id = Guid.NewGuid(), DealershipId = dealership.Id, Name = "Bay B" };
@@ -98,7 +100,7 @@ public sealed class DatabaseFixture : WebApplicationFactory<ApiEntryPoint>, IAsy
             var db = services.GetRequiredService<ServiceSchedulerDbContext>();
             db.AddRange(serviceType, otherServiceType, unstaffedServiceType, dealership, otherDealership, bayA, bayB, closedBay);
             db.AddRange(technicianA, technicianB, unqualified, inactive, elsewhere, customer, vehicleA, vehicleB, vehicleC);
-            db.AddRange(otherCustomer, otherCustomerVehicle);
+            db.AddRange(otherCustomer, otherCustomerVehicle, serviceTypeElsewhere);
             await db.SaveChangesAsync();
         });
 
@@ -107,7 +109,8 @@ public sealed class DatabaseFixture : WebApplicationFactory<ApiEntryPoint>, IAsy
             bayA.Id, bayB.Id, closedBay.Id,
             technicianA.Id, technicianB.Id, unqualified.Id, inactive.Id, elsewhere.Id,
             vehicleA.Id, vehicleB.Id, vehicleC.Id,
-            otherServiceType.Id, unstaffedServiceType.Id, otherCustomerVehicle.Id);
+            otherServiceType.Id, unstaffedServiceType.Id, otherCustomerVehicle.Id,
+            otherDealership.Id, serviceTypeElsewhere.Id);
     }
 
     /// <summary>Adds more vehicles for a customer, for tests that need many bookings of the same slot.</summary>
@@ -167,7 +170,8 @@ public sealed record SeedData(
     Guid BayA, Guid BayB, Guid ClosedBay,
     Guid TechnicianA, Guid TechnicianB, Guid UnqualifiedTechnician, Guid InactiveTechnician, Guid TechnicianElsewhere,
     Guid VehicleA, Guid VehicleB, Guid VehicleC,
-    Guid OneTechnicianServiceTypeId, Guid UnstaffedServiceTypeId, Guid OtherCustomerVehicle);
+    Guid OneTechnicianServiceTypeId, Guid UnstaffedServiceTypeId, Guid OtherCustomerVehicle,
+    Guid OtherDealershipId, Guid ServiceTypeElsewhere);
 
 /// <summary>Test classes in this collection share one PostgreSQL container. Each test seeds its own dealership,
 /// so they do not affect each other.</summary>
