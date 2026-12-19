@@ -17,5 +17,6 @@ public static class DatabaseInitializer
 
         await db.Database.MigrateAsync();
         await DatabaseSeeder.SeedAsync(db);
+        await VietnamSeeder.SeedAsync(db);
     }
 }

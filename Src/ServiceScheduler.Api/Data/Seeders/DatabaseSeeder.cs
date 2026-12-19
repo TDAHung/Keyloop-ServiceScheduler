@@ -22,9 +22,9 @@ public static class DatabaseSeeder
             ClosesAt = new TimeOnly(17, 30)
         };
 
-        var oilChange = new ServiceType { Id = Id("0000000000a1"), Code = "OIL_CHANGE", Name = "Oil change", DurationMinutes = 30 };
-        var majorService = new ServiceType { Id = Id("0000000000a2"), Code = "MAJOR_SERVICE", Name = "Major service", DurationMinutes = 90 };
-        var mot = new ServiceType { Id = Id("0000000000a3"), Code = "MOT", Name = "MOT test", DurationMinutes = 45 };
+        var oilChange = new ServiceType { Id = Id("0000000000a1"), DealershipId = dealership.Id, Code = "OIL_CHANGE", Name = "Oil change", DurationMinutes = 30 };
+        var majorService = new ServiceType { Id = Id("0000000000a2"), DealershipId = dealership.Id, Code = "MAJOR_SERVICE", Name = "Major service", DurationMinutes = 90 };
+        var mot = new ServiceType { Id = Id("0000000000a3"), DealershipId = dealership.Id, Code = "MOT", Name = "MOT test", DurationMinutes = 45 };
 
         var bay1 = new ServiceBay { Id = Id("0000000000d1"), DealershipId = dealership.Id, Name = "Bay 1" };
         var bay2 = new ServiceBay { Id = Id("0000000000d2"), DealershipId = dealership.Id, Name = "Bay 2" };
