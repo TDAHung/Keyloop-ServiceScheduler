@@ -1,7 +1,9 @@
+using ServiceScheduler.Api.Controllers;
 using ServiceScheduler.Api.Data;
 using ServiceScheduler.Api.Extensions;
 using ServiceScheduler.Api.Middlewares;
 using ServiceScheduler.Api.Repositories;
+using ServiceScheduler.Api.Services;
 using ServiceScheduler.Api.Settings;
 
 namespace ServiceScheduler.Api;
@@ -14,13 +16,15 @@ static class Program
 
         builder.Services.AddDatabase(builder.Configuration);
 
-        builder.Services.AddConfigurations(builder.Configuration);
+        builder.Services.AddSettings(builder.Configuration);
+
+        builder.Services.AddExtensions(builder.Configuration);
 
         builder.Services.AddRepositories();
 
-        builder.Services.AddServices(builder.Configuration);
+        builder.Services.AddApplicationServices();
 
-        builder.Services.AddControllers();
+        builder.Services.AddApiControllers();
 
         var app = builder.Build();
 
