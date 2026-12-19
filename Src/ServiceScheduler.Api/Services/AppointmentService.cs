@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -25,6 +26,7 @@ public class AppointmentService(
     IIdempotencyRecordRepository _idempotencyRecordRepository,
     IValidator<CreateAppointmentRequest> _createAppointmentRequestValidator,
     TimeProvider _timeProvider,
+    SchedulerMetrics _schedulerMetrics,
     ILogger<AppointmentService> _logger) : BaseService(_logger), IAppointmentService
 {
     /// <summary>How many times a booking is written before the client is told the slot is contended.</summary>
@@ -36,6 +38,18 @@ public class AppointmentService(
 
     public async Task<ServiceResponse<AppointmentDto>> BookAsync(
         CreateAppointmentRequest request, string? idempotencyKey, CancellationToken cancellationToken = default)
+    {
+        var started = Stopwatch.GetTimestamp();
+
+        var result = await TryBookAsync(request, idempotencyKey, cancellationToken);
+
+        _schedulerMetrics.RecordBooking(result, idempotencyKey is not null, Stopwatch.GetElapsedTime(started));
+
+        return result;
+    }
+
+    private async Task<ServiceResponse<AppointmentDto>> TryBookAsync(
+        CreateAppointmentRequest request, string? idempotencyKey, CancellationToken cancellationToken)
     {
         try
         {
@@ -160,6 +174,8 @@ public class AppointmentService(
         {
             if (attempt > 1)
             {
+                _schedulerMetrics.RecordBookingRetry();
+
                 await Task.Delay(TimeSpan.FromMilliseconds(Random.Shared.Next(20, 60) * attempt), cancellationToken);
 
                 // The booking that won may have been the same request, sent twice at once.

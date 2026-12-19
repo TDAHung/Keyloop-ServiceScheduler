@@ -1,5 +1,7 @@
+using Serilog;
 using ServiceScheduler.Api.Controllers;
 using ServiceScheduler.Api.Data;
+using ServiceScheduler.Api.Data.Seeders;
 using ServiceScheduler.Api.Extensions;
 using ServiceScheduler.Api.Middlewares;
 using ServiceScheduler.Api.Repositories;
@@ -10,7 +12,7 @@ namespace ServiceScheduler.Api;
 
 static class Program
 {
-    static void Main(string[] args)
+    static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
 
@@ -28,8 +30,13 @@ static class Program
 
         var app = builder.Build();
 
+        await app.InitializeDatabaseAsync();
+
         // Middlewares
         app.UseTraceIdResponseHeaderMiddleware();
+
+        // One log line per request: method, path, status and duration.
+        app.UseSerilogRequestLogging();
 
         // Configure the HTTP request pipeline.
         if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local"))
@@ -42,6 +49,6 @@ static class Program
 
         app.MapControllers();
 
-        app.Run();
+        await app.RunAsync();
     }
 }

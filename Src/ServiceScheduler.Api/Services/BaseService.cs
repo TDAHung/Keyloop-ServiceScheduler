@@ -11,6 +11,8 @@ public abstract class BaseService(ILogger logger)
     /// <summary>Turns an unexpected exception into a failed response. The exception goes to the log; the client gets
     /// the error code only, never the exception text. A cancelled request is not an error, so it is logged as
     /// information.</summary>
+    /// <param name="exception">The exception that was caught.</param>
+    /// <param name="module">The part of the API that failed; it decides the fallback error code.</param>
     /// <param name="operation">What the service was doing, for the log: <c>Booking an appointment</c>.</param>
     protected ServiceResponse<T> HandleException<T>(Exception exception, ApiModule module, string operation)
     {

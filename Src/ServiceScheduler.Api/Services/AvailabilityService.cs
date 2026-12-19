@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FluentValidation;
 using ModelContracts.Common;
 using ModelContracts.DTOs.Availability;
@@ -16,10 +17,23 @@ public class AvailabilityService(
     ITechnicianRepository _technicianRepository,
     IValidator<GetAvailabilityRequest> _getAvailabilityRequestValidator,
     TimeProvider _timeProvider,
+    SchedulerMetrics _schedulerMetrics,
     ILogger<AvailabilityService> _logger) : BaseService(_logger), IAvailabilityService
 {
     public async Task<ServiceResponse<AvailabilityDto>> GetAsync(
         GetAvailabilityRequest request, CancellationToken cancellationToken = default)
+    {
+        var started = Stopwatch.GetTimestamp();
+
+        var result = await TryGetAsync(request, cancellationToken);
+
+        _schedulerMetrics.RecordAvailability(result, Stopwatch.GetElapsedTime(started));
+
+        return result;
+    }
+
+    private async Task<ServiceResponse<AvailabilityDto>> TryGetAsync(
+        GetAvailabilityRequest request, CancellationToken cancellationToken)
     {
         try
         {
