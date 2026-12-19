@@ -123,8 +123,8 @@ The service is one ASP.NET Core application. It keeps no state in memory between
 |---|---|
 | **Middleware** | Runs on every request before the controller. It sets the `X-Trace-Id` response header, writes one log line per request, stops requests that take longer than 10 seconds, and turns any unexpected error into a standard `ApiResponse` error body without exposing internal details. |
 | **Controllers** | Receive HTTP requests for appointments and availability, check the input format, call the right handler, and turn its `ServiceResponse` into an `ApiResponse` and an HTTP status code (see 3.8). |
-| **ServiceResponse** | The Result pattern used by the service layer. Every handler returns a `ServiceResponse<T>`: either success with the data, or failure with an error code. Expected outcomes such as "no bay free" are returned, not thrown, so the handler never deals with HTTP. |
-| **ApiResponse** | The single JSON envelope for every response body, success or error: `Success`, `Code`, `Message`, `DetailMessage` and `Data`. Its `Code` decides the HTTP status. |
+| **ServiceResponse** | The Result pattern used by the service layer. Every handler returns a `ServiceResponse<T>`: either success with the data, or failure with an error code. Expected outcomes such as "no bay free" are returned, not thrown, so the handler never deals with HTTP. It is the one place that decides the result code, the message and the HTTP status. |
+| **ApiResponse** | The single JSON envelope for every response body, success or error: `Success`, `Code`, `Message`, `DetailMessage` and `Data`. It only carries the result to the client and has no logic of its own; it is produced from a `ServiceResponse`. |
 | **BookAppointment handler** | Runs the booking: checks the business rules, finds a free bay and a free qualified technician, and saves the appointment in one database transaction. If another booking takes the slot first, it tries again with what is still free. |
 | **GetAvailability query** | Works out which start times are free for a dealership, service type and day. The answer is a guide only; it does not hold the slot. |
 | **Idempotency guard** | Makes a retried request safe. If the client sends the same `Idempotency-Key` twice, the second call gets the first call's result instead of creating a second appointment. |
@@ -326,39 +326,40 @@ The trace ID is not part of the body; it is always in the `X-Trace-Id` response 
 
 ### 3.8 From service result to HTTP response (Result pattern)
 
-Expected outcomes, such as "no bay is free" or "the start time is in the past", are normal results, not errors in the code. So the service layer does not throw exceptions for them. It returns a `ServiceResponse<T>`, and the controller turns that into an `ApiResponse<T>` and an HTTP status in one line.
+Expected outcomes, such as "no bay is free" or "the start time is in the past", are normal results, not errors in the code. So the service layer does not throw exceptions for them. It returns a `ServiceResponse<T>`. The `ServiceResponse` knows its result code and its HTTP status, and it produces the `ApiResponse<T>` body, so the controller sends both in one line.
 
 ```mermaid
 flowchart LR
     H["Booking handler<br/>returns ServiceResponse&lt;AppointmentDto&gt;"]
-    M["ToApiResponse()<br/>copies Success, Code, Message,<br/>DetailMessage, Data"]
-    S["Code → HTTP status<br/>2 → 201 · 1300–1399 → 409<br/>1400–1499 → 422 · …"]
+    M["ServiceResponse.ToApiResponse()<br/>builds the body: Success, Code,<br/>Message, DetailMessage, Data"]
+    S["ServiceResponse.HttpStatusCode<br/>2 → 201 · 1300–1399 → 409<br/>1400–1499 → 422 · …"]
     R["HTTP response<br/>status + ApiResponse body<br/>+ X-Trace-Id header"]
     E["Unexpected exception"]
     X["ExceptionErrorCodeMapper<br/>Npgsql / EF / cancellation → Code"]
-    H --> M --> S --> R
-    E --> X --> M
+    H --> M --> R
+    H --> S --> R
+    E --> X --> H
 ```
 
 | Type | Project · used by | What it holds |
 |---|---|---|
-| `ServiceResponse<T>` | ModelContracts · returned by services | `Success`, `Data`, `SuccessCode` or `ErrorCode`, an optional custom `Message`, `DetailMessage`, and the `Exception` if there was one. Created with `SetSuccess`, `SetError` or `SetException`. `Map` turns an entity into a DTO, and `BindAsync` runs the next step only if the previous one succeeded. |
-| `ApiResponse<T>` | ModelContracts · sent by controllers | The JSON body: `Message`, `DetailMessage`, `Success`, `Code`, `Data`. The `Exception` is kept for logging and is never sent to the client. |
+| `ServiceResponse<T>` | ModelContracts · returned by services | `Success`, `Data`, `SuccessCode` or `ErrorCode`, an optional custom `Message`, `DetailMessage`, and the `Exception` if there was one. Created with `SetSuccess`, `SetError` or `SetException`. `Map` turns an entity into a DTO, and `BindAsync` runs the next step only if the previous one succeeded. `HttpStatusCode` gives the status for its code, and `ToApiResponse` builds the response body. All the logic is here. |
+| `ApiResponse<T>` | ModelContracts · sent by controllers | The JSON body and nothing else: `Message`, `DetailMessage`, `Success`, `Code`, `Data`. It has no logic and no `Exception`, so an exception can never be sent to the client by mistake. |
 | `ApiResponseSuccessCode`, `ApiResponseErrorCode` | ModelContracts | The codes, each with a `[Description]` that becomes the `Message`. Errors are grouped by hundreds, and each group maps to one HTTP status. |
-| `ExceptionErrorCodeMapper` | ModelContracts | Turns an unexpected exception into a code, for example a lost PostgreSQL connection into `1101` DatabaseUnavailable. Used by both `ServiceResponse` and `ApiResponse`, so both layers classify failures the same way. |
+| `ExceptionErrorCodeMapper` | ModelContracts | Turns an unexpected exception into a code, for example a lost PostgreSQL connection into `1101` DatabaseUnavailable. Used by `ServiceResponse`, so every service classifies failures the same way. |
 
 For a booking, the result travels back like this:
 
 1. The booking handler checks the booking rules. If one is broken, for example the start time is in the past, it returns a failed `ServiceResponse` with code `1404` StartTimeInPast. Nothing is thrown.
 2. If no bay or qualified technician is free, it returns a failed `ServiceResponse` with code `1300` NoBayAvailable.
 3. If the appointment is saved, it returns a successful `ServiceResponse` with the appointment as `Data` and code `2` Created.
-4. The controller calls `ToApiResponse()` on the `ServiceResponse`. This copies `Success`, `Code`, `Message`, `DetailMessage` and `Data` into an `ApiResponse` and picks the HTTP status from the code. The controller returns that `ApiResponse` directly, with its `HttpStatusCode` as the response status, and for a `201` it also sets the `Location` header to `/api/appointments/{Id}`.
+4. The controller sends the `ServiceResponse`'s `HttpStatusCode` as the response status and its `ToApiResponse()` as the body. `ToApiResponse()` fills `Success`, `Code`, `Message`, `DetailMessage` and `Data`: the message is the description of the code, and a plain success with an empty list is reported as code `1` SuccessNoRecords. For a `201` the controller also sets the `Location` header to `/api/appointments/{Id}`.
 
 The controller holds no `if`/`else` logic for outcomes, so every endpoint maps results to HTTP in the same way.
 
 Input-format errors found by ASP.NET Core before the controller runs, and any exception that escapes a controller, are also returned as an `ApiResponse` (`1002` and `5xx` codes), so the client only ever has to handle one body shape.
 
-`ApiResponse`, `ServiceResponse`, the codes and the exception mapper live in their own project, [ModelContracts](../Src/ModelContracts/Common/). It has no ASP.NET Core dependency, so the Application and API layers can both reference it. Controllers return the `ApiResponse` from `ToApiResponse()` directly, so the API project needs no extra mapping code.
+`ApiResponse`, `ServiceResponse`, the codes and the exception mapper live in their own project, [ModelContracts](../Src/ModelContracts/Common/). It has no ASP.NET Core dependency, so the Application and API layers can both reference it. `ApiResponse` is only the shape of the JSON body; everything that decides a result lives in `ServiceResponse`, so the two never disagree and the API project needs no mapping code of its own.
 
 ### 3.9 Booking rules
 
