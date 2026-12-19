@@ -53,11 +53,13 @@ public class AvailabilityService(
                     ApiResponseErrorCode.ReferenceNotFound, $"Dealership {request.DealershipId} does not exist.");
             }
 
+            // A service type belongs to one dealership; another dealership's service type is treated as unknown here.
             var serviceType = await _serviceTypeRepository.GetByIdAsync(request.ServiceTypeId, cancellationToken);
-            if (serviceType is null)
+            if (serviceType is null || serviceType.DealershipId != dealership.Id)
             {
                 return ServiceResponse<AvailabilityDto>.SetError(
-                    ApiResponseErrorCode.ReferenceNotFound, $"Service type {request.ServiceTypeId} does not exist.");
+                    ApiResponseErrorCode.ReferenceNotFound,
+                    $"Service type {request.ServiceTypeId} does not exist at dealership {dealership.Id}.");
             }
 
             var (opens, closes) = SchedulingRules.OpeningWindow(dealership, date);

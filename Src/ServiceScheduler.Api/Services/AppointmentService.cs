@@ -103,7 +103,7 @@ public class AppointmentService(
     }
 
     /// <summary>Checks everything that does not depend on what other customers have booked: the references exist,
-    /// the vehicle belongs to the customer, the time is allowed, and someone at the dealership can do the work.</summary>
+    /// the service type belongs to the dealership, the vehicle belongs to the customer, the time is allowed, and someone at the dealership can do the work.</summary>
     private async Task<ServiceResponse<BookingRequest>> CheckRulesAsync(
         CreateAppointmentRequest request, DateTimeOffset start, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -114,11 +114,13 @@ public class AppointmentService(
                 ApiResponseErrorCode.ReferenceNotFound, $"Dealership {request.DealershipId} does not exist.");
         }
 
+        // A service type belongs to one dealership; another dealership's service type is treated as unknown here.
         var serviceType = await _serviceTypeRepository.GetByIdAsync(request.ServiceTypeId, cancellationToken);
-        if (serviceType is null)
+        if (serviceType is null || serviceType.DealershipId != dealership.Id)
         {
             return ServiceResponse<BookingRequest>.SetError(
-                ApiResponseErrorCode.ReferenceNotFound, $"Service type {request.ServiceTypeId} does not exist.");
+                ApiResponseErrorCode.ReferenceNotFound,
+                $"Service type {request.ServiceTypeId} does not exist at dealership {dealership.Id}.");
         }
 
         var customer = await _customerRepository.GetByIdAsync(request.CustomerId, cancellationToken);
