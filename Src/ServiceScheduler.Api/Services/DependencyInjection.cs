@@ -1,4 +1,5 @@
 using FluentValidation;
+using ServiceScheduler.Api.Helpers;
 using ServiceScheduler.Api.Services.Interfaces;
 using ServiceScheduler.Api.Validators;
 
