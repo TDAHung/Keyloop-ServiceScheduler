@@ -10,6 +10,8 @@ public class ServiceBayConfiguration : IEntityTypeConfiguration<ServiceBay>
     {
         builder.HasKey(b => b.Id);
 
+        builder.Property(b => b.Name).HasMaxLength(100);
+
         builder.HasAlternateKey(b => new { b.DealershipId, b.Id });
 
         builder.Property(b => b.IsActive).HasDefaultValue(true);

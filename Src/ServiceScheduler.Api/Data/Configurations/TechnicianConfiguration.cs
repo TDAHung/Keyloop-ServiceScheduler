@@ -10,6 +10,8 @@ public class TechnicianConfiguration : IEntityTypeConfiguration<Technician>
     {
         builder.HasKey(t => t.Id);
 
+        builder.Property(t => t.Name).HasMaxLength(200);
+
         builder.HasAlternateKey(t => new { t.DealershipId, t.Id });
 
         builder.Property(t => t.IsActive).HasDefaultValue(true);

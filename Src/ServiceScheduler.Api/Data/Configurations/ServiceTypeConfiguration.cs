@@ -12,6 +12,9 @@ public class ServiceTypeConfiguration : IEntityTypeConfiguration<ServiceType>
 
         builder.HasKey(s => s.Id);
 
+        builder.Property(s => s.Code).HasMaxLength(50);
+        builder.Property(s => s.Name).HasMaxLength(100);
+
         builder.HasIndex(s => s.Code).IsUnique();
     }
 }

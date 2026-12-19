@@ -16,8 +16,8 @@ Project ServiceScheduler {
 
 Table dealerships {
   id uuid [pk]
-  name text [not null]
-  time_zone text [not null, note: 'IANA zone, e.g. Europe/London. Opening hours are evaluated in this zone.']
+  name varchar(200) [not null]
+  time_zone varchar(64) [not null, note: 'IANA zone, e.g. Europe/London. Opening hours are evaluated in this zone.']
   opens_at time [not null, note: 'Local time']
   closes_at time [not null, note: 'Local time. CHECK (closes_at > opens_at)']
 }
@@ -25,7 +25,7 @@ Table dealerships {
 Table service_bays {
   id uuid [pk]
   dealership_id uuid [not null, ref: > dealerships.id]
-  name text [not null]
+  name varchar(100) [not null]
   is_active boolean [not null, default: true]
 
   indexes {
@@ -36,7 +36,7 @@ Table service_bays {
 Table technicians {
   id uuid [pk]
   dealership_id uuid [not null, ref: > dealerships.id]
-  name text [not null]
+  name varchar(200) [not null]
   is_active boolean [not null, default: true]
 
   indexes {
@@ -46,8 +46,8 @@ Table technicians {
 
 Table service_types {
   id uuid [pk]
-  code text [not null, unique, note: 'e.g. OIL_CHANGE, MAJOR_SERVICE']
-  name text [not null]
+  code varchar(50) [not null, unique, note: 'e.g. OIL_CHANGE, MAJOR_SERVICE']
+  name varchar(100) [not null]
   duration_minutes int [not null, note: 'CHECK (duration_minutes > 0). end_utc = start_utc + duration']
 }
 
@@ -63,18 +63,18 @@ Table technician_skills {
 
 Table customers {
   id uuid [pk]
-  first_name text [not null]
-  last_name text [not null]
-  email text [not null, unique]
-  phone text
+  first_name varchar(100) [not null]
+  last_name varchar(100) [not null]
+  email varchar(254) [not null, unique]
+  phone varchar(20)
 }
 
 Table vehicles {
   id uuid [pk]
   customer_id uuid [not null, ref: > customers.id]
   vin varchar(17) [not null, unique]
-  make text [not null]
-  model text [not null]
+  make varchar(50) [not null]
+  model varchar(50) [not null]
   year int [not null]
 }
 
