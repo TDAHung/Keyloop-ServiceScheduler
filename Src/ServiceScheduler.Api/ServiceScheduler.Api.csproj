@@ -4,6 +4,9 @@
     <UserSecretsId>cb660bc0-aa6b-47f1-9f8a-8ce483de1f8e</UserSecretsId>
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
     <DockerfileContext>..\..</DockerfileContext>
+    <!-- XML comments become the endpoint and field descriptions in the OpenAPI document (Swagger UI). -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
