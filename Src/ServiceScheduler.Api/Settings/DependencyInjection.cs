@@ -2,7 +2,7 @@ namespace ServiceScheduler.Api.Settings;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddConfigurations(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddSettings(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<OpenTelemetrySetting>(configuration.GetSection(OpenTelemetrySetting.SectionName));
 
