@@ -1,12 +1,10 @@
 <mxfile host="app.diagrams.net" type="device">
   <diagram id="booking-flow" name="POST /appointments flow">
-    <mxGraphModel dx="1600" dy="1800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1800" math="0" shadow="0">
+    <mxGraphModel dx="1600" dy="1930" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1930" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-
-        <!-- Title and legend -->
-        <mxCell id="title" value="&lt;b&gt;Booking flow: POST /api/appointments&lt;/b&gt;&lt;br&gt;Happy path · overlap/conflict · idempotent retry · cancellation" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=14;" vertex="1" parent="1">
+        <mxCell id="title" value="&lt;b&gt;Booking flow: POST /api/appointments&lt;/b&gt;&lt;br&gt;Happy path · conflict · safe retry · cancellation" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=14;" vertex="1" parent="1">
           <mxGeometry x="40" y="20" width="340" height="70" as="geometry" />
         </mxCell>
         <mxCell id="legend" value="&lt;b&gt;Legend&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#999999;verticalAlign=top;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
@@ -24,17 +22,13 @@
         <mxCell id="lg4" value="Decision" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
           <mxGeometry x="1385" y="140" width="90" height="34" as="geometry" />
         </mxCell>
-
-        <!-- Transaction attempt container (background only, drawn first) -->
         <mxCell id="tx" value="One booking attempt · a booking is tried up to 3 times" style="rounded=1;arcSize=2;whiteSpace=wrap;html=1;dashed=1;fillColor=#f8fbff;strokeColor=#6c8ebf;verticalAlign=top;align=left;spacingLeft=12;spacingTop=6;fontStyle=2;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="20" y="630" width="1560" height="980" as="geometry" />
+          <mxGeometry x="20" y="760" width="1560" height="1040" as="geometry" />
         </mxCell>
-
-        <!-- Pre-transaction -->
         <mxCell id="start" value="POST /api/appointments" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1;fontSize=12;" vertex="1" parent="1">
           <mxGeometry x="410" y="20" width="200" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="mw" value="Middleware&lt;br&gt;X-Trace-Id header · request log" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+        <mxCell id="mw" value="Middleware&lt;br&gt;&lt;i&gt;X-Trace-Id header · request log&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
           <mxGeometry x="360" y="100" width="300" height="60" as="geometry" />
         </mxCell>
         <mxCell id="valid" value="Body and&lt;br&gt;Idempotency-Key&lt;br&gt;format valid?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
@@ -43,187 +37,216 @@
         <mxCell id="o400" value="400 Bad Request&lt;br&gt;(ValidationFailed, Code 1002)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1;fontSize=11;" vertex="1" parent="1">
           <mxGeometry x="1320" y="215" width="220" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="load" value="Load dealership, service type,&lt;br&gt;customer, vehicle" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="360" y="320" width="300" height="60" as="geometry" />
+        <mxCell id="key" value="Idempotency-Key&lt;br&gt;sent?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="410" y="320" width="200" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="stored" value="Key already&lt;br&gt;saved?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="770" y="320" width="200" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="hash" value="Same request&lt;br&gt;as before?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1060" y="320" width="200" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="oReplay" value="201 replay (Code 5)&lt;br&gt;Idempotent-Replayed: true" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="340" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="o422reuse" value="422 IdempotencyKeyReused&lt;br&gt;(Code 1408)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="430" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="noteKey" value="&lt;b&gt;Safe retry&lt;/b&gt;&lt;br&gt;• A retry is answered before the rules are checked, so it still gets the original booking after its start time has passed.&lt;br&gt;• A saved key is kept for 24 hours. After that it counts as new." style="shape=note;size=14;whiteSpace=wrap;html=1;fillColor=#fffbe6;strokeColor=#d6b656;fontSize=11;align=left;verticalAlign=top;spacingLeft=6;" vertex="1" parent="1">
+          <mxGeometry x="740" y="500" width="540" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="load" value="Load dealership, service type, customer, vehicle,&lt;br&gt;active bays and qualified technicians" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="360" y="450" width="300" height="60" as="geometry" />
         </mxCell>
         <mxCell id="rules" value="Business&lt;br&gt;rules OK?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="400" y="420" width="220" height="100" as="geometry" />
+          <mxGeometry x="400" y="550" width="220" height="100" as="geometry" />
         </mxCell>
-        <mxCell id="rulesNote" value="&lt;b&gt;Business rules&lt;/b&gt;&lt;br&gt;• references exist and are active&lt;br&gt;• vehicle belongs to customer&lt;br&gt;• start in the future, ≤ 90 days ahead&lt;br&gt;• start on the 15-minute grid&lt;br&gt;• [start, end) within opening hours&lt;br&gt;• ≥ 1 technician qualified at all" style="shape=note;size=14;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;fontSize=11;align=left;verticalAlign=top;spacingLeft=6;" vertex="1" parent="1">
-          <mxGeometry x="40" y="400" width="260" height="140" as="geometry" />
+        <mxCell id="rulesNote" value="&lt;b&gt;Business rules&lt;/b&gt;&lt;br&gt;• dealership, customer and vehicle exist&lt;br&gt;• service type belongs to the dealership&lt;br&gt;• vehicle belongs to customer&lt;br&gt;• start in the future, ≤ 90 days ahead&lt;br&gt;• start on the 15-minute grid&lt;br&gt;• [start, end) within opening hours&lt;br&gt;• ≥ 1 technician qualified at all" style="shape=note;size=14;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;fontSize=11;align=left;verticalAlign=top;spacingLeft=6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="535" width="280" height="130" as="geometry" />
         </mxCell>
-        <mxCell id="o422" value="422 Unprocessable&lt;br&gt;(business rule)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="1320" y="445" width="220" height="50" as="geometry" />
+        <mxCell id="o422" value="422 Unprocessable&lt;br&gt;(business rule, Code 1401–1407)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="575" width="220" height="50" as="geometry" />
         </mxCell>
         <mxCell id="att" value="attempt = 1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="360" y="560" width="300" height="40" as="geometry" />
+          <mxGeometry x="360" y="690" width="300" height="40" as="geometry" />
         </mxCell>
-
-        <!-- Transaction -->
-        <mxCell id="begin" value="BEGIN transaction&lt;br&gt;wait for other bookings: at most 3 s" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="360" y="670" width="300" height="50" as="geometry" />
+        <mxCell id="veh" value="Vehicle already&lt;br&gt;booked for&lt;br&gt;[start, end)?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="390" y="800" width="240" height="100" as="geometry" />
         </mxCell>
-        <mxCell id="key" value="Idempotency-Key&lt;br&gt;present?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="410" y="750" width="200" height="90" as="geometry" />
+        <mxCell id="o409veh" value="409 VehicleAlreadyBooked&lt;br&gt;(Code 1302)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="825" width="220" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="claim" value="Save the Idempotency-Key&lt;br&gt;&lt;i&gt;waits while another request holds the key&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="740" y="765" width="260" height="60" as="geometry" />
-        </mxCell>
-        <mxCell id="o409prog" value="409 IdempotencyKeyInProgress" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="1320" y="770" width="220" height="50" as="geometry" />
-        </mxCell>
-        <mxCell id="stored" value="Key already&lt;br&gt;stored?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="770" y="860" width="200" height="90" as="geometry" />
-        </mxCell>
-        <mxCell id="hash" value="Payload hash&lt;br&gt;matches?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="1060" y="860" width="200" height="90" as="geometry" />
-        </mxCell>
-        <mxCell id="oReplay" value="201 replay&lt;br&gt;Idempotent-Replayed: true" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="1320" y="880" width="220" height="50" as="geometry" />
-        </mxCell>
-        <mxCell id="o422reuse" value="422 IdempotencyKeyReused" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="1320" y="960" width="220" height="50" as="geometry" />
-        </mxCell>
-        <mxCell id="query" value="Query free bays + free qualified technicians&lt;br&gt;overlapping [start, end)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="360" y="1000" width="300" height="60" as="geometry" />
+        <mxCell id="query" value="Read the day's confirmed appointments&lt;br&gt;&lt;i&gt;free bays + free qualified technicians for [start, end)&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="360" y="930" width="300" height="60" as="geometry" />
         </mxCell>
         <mxCell id="cand" value="Free bay AND&lt;br&gt;free technician?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="400" y="1090" width="220" height="90" as="geometry" />
+          <mxGeometry x="400" y="1020" width="220" height="90" as="geometry" />
         </mxCell>
-        <mxCell id="o409none" value="ROLLBACK → 409&lt;br&gt;NoBayAvailable /&lt;br&gt;NoQualifiedTechnicianAvailable" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="1320" y="1105" width="220" height="60" as="geometry" />
+        <mxCell id="o409none" value="409 NoBayAvailable (1300) /&lt;br&gt;NoQualifiedTechnicianAvailable (1301)" style="rounded=1;arcSize=30;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="1035" width="220" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="pick" value="Pick one bay and one technician&lt;br&gt;&lt;i&gt;tech: fewest booked minutes, then lowest Id&lt;br&gt;bay: lowest Id&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="360" y="1210" width="300" height="60" as="geometry" />
+        <mxCell id="pick" value="Pick one bay and one technician&lt;br&gt;&lt;i&gt;technician: fewest booked minutes that day,&lt;br&gt;then name&lt;br&gt;bay: lowest Id&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="360" y="1140" width="300" height="70" as="geometry" />
         </mxCell>
-        <mxCell id="insert" value="INSERT appointment (Confirmed)&lt;br&gt;+ store idempotency response" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="360" y="1300" width="300" height="60" as="geometry" />
+        <mxCell id="begin" value="BEGIN transaction&lt;br&gt;&lt;i&gt;wait for a lock: at most 3 s&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="360" y="1240" width="300" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="ex" value="Exclusion&lt;br&gt;constraint violated?&lt;br&gt;(SQLSTATE 23P01)" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="390" y="1390" width="240" height="100" as="geometry" />
+        <mxCell id="claim" value="Save the Idempotency-Key (when sent)&lt;br&gt;&lt;i&gt;waits while another request holds the same key&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="360" y="1320" width="300" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="o409veh" value="ROLLBACK → 409&lt;br&gt;VehicleAlreadyBooked" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+        <mxCell id="o409prog" value="ROLLBACK → 409&lt;br&gt;IdempotencyKeyInProgress (1304)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="1325" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="lock" value="Lock the dealership row&lt;br&gt;&lt;i&gt;bookings for one dealership are saved one at a time&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="360" y="1410" width="300" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="o409lock" value="ROLLBACK → 409&lt;br&gt;SlotContended (1303)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=11;" vertex="1" parent="1">
           <mxGeometry x="1320" y="1415" width="220" height="50" as="geometry" />
         </mxCell>
+        <mxCell id="insert" value="INSERT appointment (Confirmed)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="360" y="1500" width="300" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="ex" value="Database&lt;br&gt;refused the save?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="390" y="1580" width="240" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="commit" value="COMMIT&lt;br&gt;&lt;i&gt;appointment and key are saved together&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="360" y="1720" width="300" height="50" as="geometry" />
+        </mxCell>
         <mxCell id="attempt" value="attempt &amp;lt; 3?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="60" y="1395" width="200" height="90" as="geometry" />
+          <mxGeometry x="60" y="1585" width="200" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="o409cont" value="409 SlotContended&lt;br&gt;(Code 1303)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="50" y="1720" width="220" height="50" as="geometry" />
         </mxCell>
         <mxCell id="retry" value="ROLLBACK · short random wait&lt;br&gt;attempt++&lt;br&gt;&lt;i&gt;the next look sees the winner's booking&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="40" y="1240" width="240" height="70" as="geometry" />
+          <mxGeometry x="40" y="1440" width="240" height="70" as="geometry" />
         </mxCell>
-        <mxCell id="o409cont" value="409 SlotContended" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;fontSize=11;" vertex="1" parent="1">
-          <mxGeometry x="50" y="1530" width="220" height="50" as="geometry" />
+        <mxCell id="won" value="Key sent and&lt;br&gt;saved in the&lt;br&gt;meantime?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="50" y="1290" width="220" height="100" as="geometry" />
         </mxCell>
-        <mxCell id="commit" value="COMMIT" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1">
-          <mxGeometry x="360" y="1530" width="300" height="50" as="geometry" />
+        <mxCell id="oWon" value="Answered like a retry:&lt;br&gt;201 replay&lt;br&gt;(422 if the request differs)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="40" y="1180" width="240" height="60" as="geometry" />
         </mxCell>
-
-        <!-- Notes inside the transaction -->
-        <mxCell id="noteTransient" value="&lt;b&gt;Database problems&lt;/b&gt;:&lt;br&gt;• a deadlock counts as a lost attempt and the booking is tried again (up to 3 attempts).&lt;br&gt;• database not reachable → &lt;b&gt;503&lt;/b&gt; (Code 1101); the client sends the request again." style="shape=note;size=14;whiteSpace=wrap;html=1;fillColor=#fffbe6;strokeColor=#d6b656;fontSize=11;align=left;verticalAlign=top;spacingLeft=6;" vertex="1" parent="1">
-          <mxGeometry x="740" y="1210" width="540" height="70" as="geometry" />
+        <mxCell id="noteRefuse" value="&lt;b&gt;The database refuses the save when&lt;/b&gt;&lt;br&gt;• the bay, technician or vehicle got another overlapping booking in the meantime (exclusion constraint, SQLSTATE 23P01)&lt;br&gt;• another request saved the same Idempotency-Key first&lt;br&gt;• two bookings deadlock&lt;br&gt;Each counts as a lost attempt, and the booking is tried again." style="shape=note;size=14;whiteSpace=wrap;html=1;fillColor=#fffbe6;strokeColor=#d6b656;fontSize=11;align=left;verticalAlign=top;spacingLeft=6;" vertex="1" parent="1">
+          <mxGeometry x="740" y="1500" width="540" height="95" as="geometry" />
         </mxCell>
-        <mxCell id="noteCancel" value="&lt;b&gt;Cancellation&lt;/b&gt; (the client disconnects):&lt;br&gt;• before COMMIT → work stops, ROLLBACK, nothing is saved.&lt;br&gt;• after COMMIT → the booking stands.&lt;br&gt;&amp;nbsp;&amp;nbsp;Retry with the same key → 201 replay; without a key → 409 VehicleAlreadyBooked." style="shape=note;size=14;whiteSpace=wrap;html=1;fillColor=#fffbe6;strokeColor=#d6b656;fontSize=11;align=left;verticalAlign=top;spacingLeft=6;" vertex="1" parent="1">
-          <mxGeometry x="740" y="1500" width="540" height="90" as="geometry" />
+        <mxCell id="noteDb" value="&lt;b&gt;Database not reachable&lt;/b&gt; → 503 (Code 1101). Nothing is saved; the client sends the request again." style="shape=note;size=14;whiteSpace=wrap;html=1;fillColor=#fffbe6;strokeColor=#d6b656;fontSize=11;align=left;verticalAlign=top;spacingLeft=6;" vertex="1" parent="1">
+          <mxGeometry x="740" y="1615" width="540" height="40" as="geometry" />
         </mxCell>
-
-        <!-- Final outcome -->
-        <mxCell id="o201" value="201 Created&lt;br&gt;+ Location header" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="410" y="1650" width="200" height="50" as="geometry" />
+        <mxCell id="noteCancel" value="&lt;b&gt;Cancellation (the client disconnects)&lt;/b&gt;&lt;br&gt;• before COMMIT → work stops, ROLLBACK, nothing is saved (logged as 499, Code 1007).&lt;br&gt;• after COMMIT → the booking stands.&lt;br&gt;&amp;nbsp;&amp;nbsp;Retry with the same key → 201 replay; without a key → 409 VehicleAlreadyBooked." style="shape=note;size=14;whiteSpace=wrap;html=1;fillColor=#fffbe6;strokeColor=#d6b656;fontSize=11;align=left;verticalAlign=top;spacingLeft=6;" vertex="1" parent="1">
+          <mxGeometry x="740" y="1675" width="540" height="90" as="geometry" />
         </mxCell>
-
-        <!-- Edges -->
-        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="start" target="mw">
+        <mxCell id="o201" value="201 Created (Code 2)&lt;br&gt;+ Location header" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="410" y="1840" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="start" target="mw">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="mw" target="valid">
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="mw" target="valid">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e3" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="valid" target="o400">
+        <mxCell id="e3" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="valid" target="o400">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e4" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="valid" target="load">
+        <mxCell id="e4" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="valid" target="key">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="load" target="rules">
+        <mxCell id="e5" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="key" target="stored">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e6" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="rules" target="o422">
+        <mxCell id="e6" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="key" target="load">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e6n" style="rounded=0;html=1;endArrow=none;dashed=1;strokeColor=#999999;" edge="1" parent="1" source="rulesNote" target="rules">
+        <mxCell id="e7" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="stored" target="hash">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e7" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="rules" target="att">
+        <mxCell id="e8" value="No (new key)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="stored" target="load">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="att" target="begin">
+        <mxCell id="e9" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="hash" target="oReplay">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="begin" target="key">
+        <mxCell id="e10" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="hash" target="o422reuse">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e10" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="key" target="claim">
+        <mxCell id="e11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="load" target="rules">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e11" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="key" target="query">
+        <mxCell id="e12" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="rules" target="o422">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e12" value="lock_timeout (3 s)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;dashed=1;" edge="1" parent="1" source="claim" target="o409prog">
+        <mxCell id="e12n" value="" style="rounded=0;html=1;endArrow=none;dashed=1;strokeColor=#999999;" edge="1" parent="1" source="rulesNote" target="rules">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="claim" target="stored">
+        <mxCell id="e13" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="rules" target="att">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e14" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="stored" target="hash">
+        <mxCell id="e14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="att" target="veh">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e15" value="No (this request owns the key)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="stored" target="query">
+        <mxCell id="e15" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="veh" target="o409veh">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e16" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="hash" target="oReplay">
+        <mxCell id="e16" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="veh" target="query">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e17" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="hash" target="o422reuse">
+        <mxCell id="e17" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="query" target="cand">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e18" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="query" target="cand">
+        <mxCell id="e18" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="cand" target="o409none">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e19" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="cand" target="o409none">
+        <mxCell id="e19" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cand" target="pick">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e20" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="cand" target="pick">
+        <mxCell id="e20" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="pick" target="begin">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="pick" target="insert">
+        <mxCell id="e21" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="begin" target="claim">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e22" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="insert" target="ex">
+        <mxCell id="e22" value="waited more than 3 s" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="claim" target="o409prog">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e23" value="vehicle overlap" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="ex" target="o409veh">
+        <mxCell id="e23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="claim" target="lock">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e24" value="bay / technician&lt;br&gt;overlap" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="ex" target="attempt">
+        <mxCell id="e24" value="waited more than 3 s" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="lock" target="o409lock">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e25" value="No violation" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="ex" target="commit">
+        <mxCell id="e25" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="lock" target="insert">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e26" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="attempt" target="retry">
+        <mxCell id="e26" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="insert" target="ex">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e27" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="attempt" target="o409cont">
+        <mxCell id="e27" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="ex" target="attempt">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e28" value="next attempt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#6c8ebf;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="retry" target="begin">
+        <mxCell id="e28" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="ex" target="commit">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e29" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="attempt" target="retry">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e30" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="attempt" target="o409cont">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e31" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="retry" target="won">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e32" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="won" target="oWon">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e33" value="No: next attempt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;strokeColor=#6c8ebf;labelBackgroundColor=#f8fbff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="won" target="veh">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="160" y="695" />
+              <mxPoint x="320" y="1340" />
+              <mxPoint x="320" y="850" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e29" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="commit" target="o201">
+        <mxCell id="e34" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="commit" target="o201">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
