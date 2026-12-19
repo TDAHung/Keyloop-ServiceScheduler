@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using ServiceScheduler.Api.Models;
+using ModelContracts.Models;
 
 namespace ServiceScheduler.Api.Data;
 

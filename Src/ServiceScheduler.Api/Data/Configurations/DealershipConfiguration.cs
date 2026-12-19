@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using ServiceScheduler.Api.Models;
+using ModelContracts.Models;
 
 namespace ServiceScheduler.Api.Data.Configurations;
 
