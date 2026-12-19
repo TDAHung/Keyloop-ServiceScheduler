@@ -28,39 +28,36 @@ config:
       bottom: 24
 ---
 flowchart TB
-    Client["Client stub<br/>Swagger UI · .http · cURL"]
+    Client["Client stub<br/>Swagger UI · cURL"]
     GW["API Gateway (external)<br/>auth · versioning /v1.0.1/api/… → /api/…"]
 
     subgraph Host["ServiceScheduler.Api (stateless, scales out)"]
         direction TB
-        MW["Middleware<br/>X-Trace-Id · request log · timeouts · ApiResponse errors"]
-        CTRL["Controllers (unversioned)<br/>Appointments · Availability"]
-        subgraph App["Application"]
+        MW["Middleware<br/>X-Trace-Id header · request log"]
+        CTRL["Controllers<br/>Appointments · Availability"]
+        subgraph Svc["Services"]
             direction TB
-            BOOK["BookAppointment<br/>Handler"]
-            AVQ["GetAvailability<br/>Query"]
-            IDEM["Idempotency<br/>Guard"]
+            BOOK["Appointment service<br/>booking · safe retries"]
+            AVQ["Availability<br/>service"]
             VAL["Validators"]
+            MET["Business<br/>metrics"]
         end
-        subgraph Dom["Domain · no dependencies"]
+        subgraph Rules["Business rules · no database code"]
             direction TB
-            TS["TimeSlot<br/>overlap rule"]
-            CALC["Availability<br/>Calculator"]
-            ALLOC["Allocation<br/>Policy"]
+            SR["Scheduling rules<br/>overlap · free slots · choice of bay and technician"]
         end
-        subgraph Infra["Infrastructure"]
+        subgraph Data["Data access"]
             direction TB
-            DB["SchedulerDbContext<br/>EF Core 10"]
-            WR["AppointmentWriter<br/>23P01 → error code"]
-            SEED["Migrations<br/>+ seed"]
-            JOB["Idempotency<br/>cleanup job"]
+            REPO["Repositories"]
+            DB["DbContext<br/>EF Core 10"]
+            SEED["Migrations + seed data<br/>applied at startup"]
         end
-        MW --> CTRL --> App
-        App --> Dom
-        App --> Infra
+        MW --> CTRL --> Svc
+        Svc --> Rules
+        Svc --> Data
     end
 
-    PG[("PostgreSQL 17<br/>exclusion constraints<br/>tstzrange '[)'")]
+    PG[("PostgreSQL 17<br/>exclusion constraints<br/>no overlapping bookings")]
 
     subgraph Obs["Observability"]
         direction TB
@@ -76,18 +73,18 @@ flowchart TB
         LOKI --> GRAF
     end
 
-    Client -->|"HTTPS JSON · Idempotency-Key<br/>traceparent / X-Trace-Id"| GW
-    GW -->|"/api/… · X-Forwarded-Prefix"| MW
-    Infra -->|"Npgsql pool"| PG
-    Host -. "OTLP traces + metrics · Serilog logs" .-> Obs
+    Client -->|"HTTPS JSON · Idempotency-Key"| GW
+    GW -->|"/api/…"| MW
+    Data -->|"Npgsql pool"| PG
+    Host -. "traces + metrics (OTLP) · logs (Serilog)" .-> Obs
 
     classDef api fill:#dae8fc,stroke:#6c8ebf,color:#1a1a1a
     classDef domain fill:#d5e8d4,stroke:#82b366,color:#1a1a1a
     classDef data fill:#fff2cc,stroke:#d6b656,color:#1a1a1a
     classDef obs fill:#f5f5f5,stroke:#999999,color:#1a1a1a
     classDef client fill:#e1d5e7,stroke:#9673a6,color:#1a1a1a
-    class MW,CTRL,BOOK,AVQ,IDEM,VAL,DB,WR,SEED,JOB api
-    class TS,CALC,ALLOC domain
+    class MW,CTRL,BOOK,AVQ,VAL,MET,REPO,DB,SEED api
+    class SR domain
     class PG data
     class COL,TEMPO,PROM,LOKI,GRAF obs
     class Client,GW client
@@ -95,14 +92,14 @@ flowchart TB
 
 **Colour key:** purple is outside the service, blue is the API service, green is the business rules, yellow is the database, and grey is observability.
 
-The editable sources for all diagrams are in [`docs/`](.):
+The editable sources for the diagrams are in [`docs/diagrams`](diagrams):
 
 | Diagram | File | How to open it |
 |---|---|---|
 | Architecture (above) | [diagrams/architecture.mmd](diagrams/architecture.mmd) | GitHub, VS Code, or mermaid.live |
 | Database schema | [diagrams/database.dbml](diagrams/database.dbml) | dbdiagram.io → Import → DBML |
 | Booking flow | [diagrams/booking-flow.drawio](diagrams/booking-flow.drawio) | app.diagrams.net → Open from → Device |
-| API contract | [api/openapi.yaml](api/openapi.yaml) | Swagger UI at `/swagger` on the running service, or editor.swagger.io |
+| API contract | Generated from the code | Swagger UI at `/swagger` on the running service |
 
 ---
 
@@ -112,8 +109,8 @@ The editable sources for all diagrams are in [`docs/`](.):
 
 | Component | Role |
 |---|---|
-| **Client stub** | Stands in for the customer-facing app. Testers call the API through Swagger UI, a `.http` file, or cURL. |
-| **API Gateway** | Handles authentication and API versioning. It publishes the public versioned path (for example `/v1.0.1/api/appointments`) and forwards the request to the service's unversioned route (`/api/appointments`). The service itself contains no version numbers. |
+| **Client stub** | Stands in for the customer-facing app. Testers call the API through Swagger UI or cURL. |
+| **API Gateway** | Handles authentication and API versioning. It publishes the public versioned path (for example `/v1.0.1/api/appointments`) and forwards the request to the service's unversioned route (`/api/appointments`). The service itself contains no version numbers. The gateway is outside this repository. |
 
 ### Inside the API service
 
@@ -121,30 +118,24 @@ The service is one ASP.NET Core application. It keeps no state in memory between
 
 | Component | Role |
 |---|---|
-| **Middleware** | Runs on every request before the controller. It sets the `X-Trace-Id` response header, writes one log line per request, stops requests that take longer than 10 seconds, and turns any unexpected error into a standard `ApiResponse` error body without exposing internal details. |
-| **Controllers** | Receive HTTP requests for appointments and availability, check the input format, call the right handler, and turn its `ServiceResponse` into an `ApiResponse` and an HTTP status code (see 3.8). |
-| **ServiceResponse** | The Result pattern used by the service layer. Every handler returns a `ServiceResponse<T>`: either success with the data, or failure with an error code. Expected outcomes such as "no bay free" are returned, not thrown, so the handler never deals with HTTP. It is the one place that decides the result code, the message and the HTTP status. |
-| **ApiResponse** | The single JSON envelope for every response body, success or error: `Success`, `Code`, `Message`, `DetailMessage` and `Data`. It only carries the result to the client and has no logic of its own; it is produced from a `ServiceResponse`. |
-| **BookAppointment handler** | Runs the booking: checks the business rules, finds a free bay and a free qualified technician, and saves the appointment in one database transaction. If another booking takes the slot first, it tries again with what is still free. |
-| **GetAvailability query** | Works out which start times are free for a dealership, service type and day. The answer is a guide only; it does not hold the slot. |
-| **Idempotency guard** | Makes a retried request safe. If the client sends the same `Idempotency-Key` twice, the second call gets the first call's result instead of creating a second appointment. |
-| **Validators** | Check the shape of the input: required fields, ID formats, and that the start time includes a time-zone offset. |
-| **Domain** | Holds the business rules as plain C# with no database or framework code: when two time slots overlap, how free start times are calculated, which bay and technician to pick, and the dealership's opening hours. |
-| **Infrastructure** | Everything that talks to PostgreSQL: table mappings, database migrations, seed data, turning database errors into clear booking results, and a background job that deletes expired idempotency keys every hour. |
+| **Middleware** | Runs on every request. It adds the `X-Trace-Id` header to the response and writes one log line per request. |
+| **Controllers** | Receive the HTTP requests for appointments and availability, pass them to a service, and send back the service's result as an HTTP status and the standard response body (see 3.8). |
+| **Appointment service** | Runs a booking: checks the booking rules, finds a free bay and a free qualified technician, and saves the appointment. If another booking takes the slot first, it looks again at what is still free. It also makes retried requests safe: the same `Idempotency-Key` sent twice returns the first result and does not book twice. |
+| **Availability service** | Works out which start times are free for a dealership, service type and day. The answer is a guide only; it does not hold the slot. |
+| **Validators** | Check the shape of the input: required fields and correct formats. |
+| **Scheduling rules** | The business rules as plain code with no database access: when two time slots overlap, which start times are free, which bay and technician to pick, and the dealership's opening hours. |
+| **Repositories** | Everything that talks to PostgreSQL: reading the data, saving a booking in one transaction, and turning a database rejection into a clear booking result. |
+| **Migrations and seed data** | Create the database schema and add demo data when the service starts. This is controlled by a setting and is switched on for local runs and Docker Compose. |
+| **Standard response** | Every response, success or error, has the same body. Services return a result (success with data, or failure with a code) and never throw exceptions for expected outcomes such as "no bay free". |
+| **Business metrics** | Count bookings, conflicts, retries and idempotency outcomes, and time booking and availability requests (see 5.3). |
 
-The code is split into projects so that the compiler stops one layer from reaching into another:
+The code has two projects and one test project:
 
-```
-Src/
-  ModelContracts/                   Shared response contracts: ApiResponse, ServiceResponse, result codes.
-  ServiceScheduler.Domain/          Business rules. No external packages.
-  ServiceScheduler.Application/     Booking and availability use cases, validators, DTOs.
-  ServiceScheduler.Infrastructure/  EF Core, migrations, seed data, PostgreSQL error handling.
-  ServiceScheduler.Api/             Startup, controllers, middleware, logging and telemetry setup.
-Tests/
-  ServiceScheduler.Domain.Tests/            Fast tests of the business rules, no database.
-  ServiceScheduler.Api.IntegrationTests/    Full API tests against a real PostgreSQL in Docker.
-```
+| Project | Contents |
+|---|---|
+| `Src/ModelContracts` | The types shared across the solution: the standard response, the result codes, the request and response DTOs, and the database entities. |
+| `Src/ServiceScheduler.Api` | The application: controllers, services, validators, scheduling rules, repositories, migrations, and the logging and telemetry setup. |
+| `Tests/ServiceScheduler.Api.Tests` | Fast tests of the rules with no database, and full API tests against a real PostgreSQL in Docker. |
 
 ### Database
 
@@ -168,11 +159,11 @@ The full schema, with every column and key, is in [database.dbml](diagrams/datab
 
 | Component | Role |
 |---|---|
-| **OpenTelemetry Collector** | Receives traces and metrics from the API and passes them on: traces to Tempo, metrics to Prometheus. The API only knows about the collector. |
+| **OpenTelemetry Collector** | Receives traces and metrics from the API and passes them on: traces to Tempo, metrics to Prometheus. |
 | **Tempo** | Stores traces, so a single request can be followed step by step. |
 | **Prometheus** | Stores metrics such as booking counts, conflicts and response times. |
-| **Loki** | Stores the structured application logs. |
-| **Grafana** | One screen over all three. From a log line you can jump to its trace, and from a slow request on a chart you can jump to an example trace. |
+| **Loki** | Stores the structured application logs, which the API sends to it directly. |
+| **Grafana** | One screen over all three. From a log line you can jump to its trace, and from a trace back to its logs. |
 
 ---
 
@@ -184,9 +175,9 @@ The full schema, with every column and key, is in [database.dbml](diagrams/datab
 |---|---|---|
 | `POST /api/appointments` | Books an appointment. The system picks the bay and technician. | `201 Created`, with the new appointment and its address in the `Location` header |
 | `GET /api/appointments/{Id}` | Returns one appointment. | `200 OK` |
-| `GET /api/availability?DealershipId=…&ServiceTypeId=…&Date=YYYY-MM-DD` | Lists free start times for one day, in the dealership's local time. | `200 OK` |
+| `GET /api/availability?DealershipId=…&ServiceTypeId=…&Date=YYYY-MM-DD` | Lists free start times for one day of the dealership's local calendar. | `200 OK` |
 
-All JSON property names and query parameters use **PascalCase**, the .NET naming style, exactly as the C# properties are declared (`DealershipId`, `StartTime`). Enum values are sent as their names (`"Confirmed"`).
+All JSON property names and query parameters use **PascalCase**, the .NET naming style (`DealershipId`, `StartTime`). Enum values are sent as their names (`"Confirmed"`).
 
 A booking request and its response look like this:
 
@@ -208,54 +199,50 @@ X-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736
   "Data": { "Id": "0193f2a4-…", "Status": "Confirmed",
             "StartTime": "2027-01-11T09:00:00Z", "EndTime": "2027-01-11T10:30:00Z",
             "Technician": { "Id": "…", "Name": "Alex Morgan" },
-            "ServiceBay": { "Id": "…", "Name": "Bay 2" }, … } }
+            "ServiceBay": { "Id": "…", "Name": "Bay 1" }, … } }
 ```
 
 The client sends only the start time. The server works out the end time from the service type's duration, so a client cannot shorten a job to fit it into a gap.
 
-The full contract, with every header, field, error and example, is in [openapi.yaml](api/openapi.yaml).
+The full contract, with every field, response code and description, is generated from the code and shown in Swagger UI at `/swagger` when the service runs locally.
 
 ### 3.2 Booking an appointment: the normal path
 
 [booking-flow.drawio](diagrams/booking-flow.drawio) shows every branch of the booking flow on one page. The steps are:
 
 1. The client sends `POST /api/appointments` through the gateway.
-2. The middleware gives the request a trace ID and starts its timer.
-3. The controller checks the input format. A bad format returns `400 Bad Request`.
-4. The handler loads the dealership, service type, customer and vehicle, and checks the business rules (listed in 3.9). A broken rule returns `422 Unprocessable Entity`.
-5. The handler opens a database transaction.
-6. If the request has an `Idempotency-Key`, the key is saved in the same transaction (see 3.4).
-7. The handler finds the bays and qualified technicians that are free for the whole time slot, and picks one of each.
-8. The appointment is saved with status `Confirmed`, and the transaction is committed.
-9. The handler returns a successful `ServiceResponse`. The controller turns it into an `ApiResponse` (see 3.8), and the client receives `201 Created` with the appointment in `Data`.
+2. The service checks the input format. A bad format returns `400 Bad Request`.
+3. If the request has an `Idempotency-Key` that was used before, the earlier result is returned (see 3.4).
+4. The service loads the dealership, service type, customer and vehicle, and checks the booking rules (listed in 3.9). A broken rule returns `422 Unprocessable Entity`.
+5. The service finds the bays and qualified technicians that are free for the whole time slot, and picks one of each. If none is free, it returns `409 Conflict`.
+6. The appointment is saved with status `Confirmed` in one database transaction, together with the `Idempotency-Key` if one was sent.
+7. The client receives `201 Created` with the appointment in `Data` and its address in the `Location` header.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant C as Client
-    participant API as Controller + Middleware
-    participant H as Booking handler
+    participant API as Controller
+    participant S as Appointment service
     participant DB as PostgreSQL
 
     C->>API: POST /api/appointments
-    API->>API: Assign trace ID, check input format
-    API->>H: Book appointment
-    H->>DB: Load dealership, service type, customer, vehicle
-    H->>H: Check business rules
-    H->>DB: BEGIN transaction
-    H->>DB: Save idempotency key (if sent)
-    H->>DB: Find free bays and free qualified technicians
-    H->>H: Pick one bay and one technician
-    H->>DB: Save appointment (Confirmed)
-    H->>DB: COMMIT
+    API->>S: Book appointment
+    S->>S: Check input format
+    S->>DB: Was this Idempotency-Key used before?
+    S->>DB: Load dealership, service type, customer, vehicle
+    S->>S: Check booking rules
+    S->>DB: Find free bays and free qualified technicians
+    S->>S: Pick one bay and one technician
+    S->>DB: Save key and appointment (Confirmed) in one transaction
     API-->>C: 201 Created + Location + X-Trace-Id
 ```
 
 ### 3.3 Two people booking the same slot at the same time
 
-Both requests may see the same bay as free, because neither has saved yet. Both then try to save. PostgreSQL lets the first one through and rejects the second because it would overlap.
+Both requests may see the same bay as free, because neither has saved yet. Both then try to save. Bookings for the same dealership are saved one at a time, so the second request waits for the first to finish. PostgreSQL then rejects the second one because it would overlap.
 
-The handler does not give up straight away. It waits a few milliseconds, looks again at what is still free, and tries another bay or technician. It tries up to three times. If nothing is free by then, the client gets `409 Conflict` with an error `Code` it can act on, such as `1300 NoBayAvailable`.
+The service does not give up straight away. It waits a few milliseconds, looks again at what is still free, and tries another bay or technician. It tries up to three times. If nothing is free, the client gets `409 Conflict` with a `Code` it can act on, such as `1300` NoBayAvailable. If the slot is still being fought over after three tries, the client gets `409` with `Code` `1303` SlotContended and can try again.
 
 ```mermaid
 sequenceDiagram
@@ -274,12 +261,12 @@ sequenceDiagram
     B->>B: Wait briefly, look again (now sees A's booking)
     alt Another bay and technician are free
         B->>DB: Save appointment in Bay 2 · COMMIT ✔ → 201
-    else Nothing free after 3 tries
-        B-->>B: 409 Conflict, Code 1300 NoBayAvailable
+    else No bay or technician is left
+        B-->>B: 409 Conflict, Code 1300 or 1301
     end
 ```
 
-If the database has a short-lived problem (a lost connection or a deadlock), the whole transaction is retried automatically, up to three times. If the problem lasts, the client gets `503 Service Unavailable` with a `Retry-After` header.
+A request never waits longer than 3 seconds for another booking to finish. If the database cannot be reached at all, the client gets `503 Service Unavailable` and can send the request again.
 
 ### 3.4 Retrying a request safely
 
@@ -290,26 +277,23 @@ A client may send the same booking twice, for example because the network droppe
 - **Same key, different body:** the client gets `422` with `Code` `1408` (IdempotencyKeyReused), because the key has been reused for a different request.
 - **Same key while the first call is still running:** the second call waits up to 3 seconds for the first to finish, then returns its result. If the first is still running, it returns `409` with `Code` `1304` (IdempotencyKeyInProgress).
 
-Keys are kept for 24 hours. Only successful bookings are stored, so a request that failed can simply be sent again.
+Keys are kept for 24 hours; an expired key is removed the next time it is used. Only successful bookings are stored, so a request that failed can simply be sent again.
 
-Even without a key, the same vehicle cannot be booked twice for overlapping times: the database rejects it and the client gets `409` with `Code` `1302` (VehicleAlreadyBooked).
+Even without a key, the same vehicle cannot be booked twice for overlapping times: the client gets `409` with `Code` `1302` (VehicleAlreadyBooked).
 
-### 3.5 When the client gives up or the request times out
+### 3.5 When the client gives up
 
-Every database call receives the request's cancellation signal, so work stops as soon as the client disconnects or the 10-second limit is reached.
+Every database call receives the request's cancellation signal, so work stops as soon as the client disconnects.
 
-| When it happens | Result |
-|---|---|
-| Before the transaction is committed | Nothing is saved. The client can safely try again. |
-| During or after the commit | The commit is always allowed to finish, so the booking is never left half-saved. If the client retries with the same key, it gets the saved booking back. |
+A booking is saved in a single transaction, so it is either fully saved or not saved at all; it is never left half-saved. A client that did not receive an answer can send the request again with the same `Idempotency-Key`: if the booking was saved, it gets that booking back, and if not, a new one is made.
 
 ### 3.6 Checking availability
 
-`GET /api/availability` loads the dealership's bays, its technicians who are qualified for the service type, and the confirmed appointments for that day. The domain code then works out every 15-minute start time where at least one bay and one qualified technician are free for the full duration. Nothing is written to the database, and nothing is held: another customer may still book the time before this one does.
+`GET /api/availability` loads the dealership's bays, its technicians who are qualified for the service type, and the confirmed appointments for that day. The scheduling rules then work out every 15-minute start time where at least one bay and one qualified technician are free for the full duration. Start times that have already passed are left out. Nothing is written to the database, and nothing is held: another customer may still book the time before this one does.
 
 ### 3.7 Responses the client can receive
 
-Every response body, success or error, is the same `ApiResponse` envelope. The HTTP status is decided by its `Code`:
+Every response body, success or error, has the same five fields: `Success`, `Code`, `Message`, `DetailMessage` and `Data`. The HTTP status is decided by the `Code`:
 
 | HTTP status | `Code` | When |
 |---|---|---|
@@ -319,47 +303,41 @@ Every response body, success or error, is the same `ApiResponse` envelope. The H
 | `404 Not Found` | `1003` NotFound | No appointment has that ID. |
 | `409 Conflict` | `1300`–`1304` | The slot is taken right now: `1300` NoBayAvailable, `1301` NoQualifiedTechnicianAvailable, `1302` VehicleAlreadyBooked, `1303` SlotContended, `1304` IdempotencyKeyInProgress. Another time, or a later retry, may work. |
 | `422 Unprocessable Entity` | `1400`–`1408` | The request breaks a booking rule and can never succeed as sent, for example `1404` StartTimeInPast, `1407` OutsideOpeningHours, `1403` NoQualifiedTechnician, `1408` IdempotencyKeyReused. |
-| `503 Service Unavailable` | `1101` DatabaseUnavailable, `1009` RequestTimedOut | The database is not reachable, or the request took longer than 10 seconds. Safe to retry. |
-| `500 Internal Server Error` | `1000`, `1001`, `1100`, `1102`, `1200`, `1201` | An unexpected error. Outside Development, `DetailMessage` is empty so no internal details are exposed. |
+| `503 Service Unavailable` | `1101` DatabaseUnavailable | The database is not reachable. Safe to retry. |
+| `500 Internal Server Error` | `1001` and other general codes | An unexpected error. `DetailMessage` is empty, so no internal details are exposed. |
 
-The trace ID is not part of the body; it is always in the `X-Trace-Id` response header. The full list of codes is in [openapi.yaml](api/openapi.yaml) under `ApiResponseCode`.
+The trace ID is not part of the body; it is always in the `X-Trace-Id` response header. Swagger UI lists the codes each endpoint can return.
 
 ### 3.8 From service result to HTTP response (Result pattern)
 
-Expected outcomes, such as "no bay is free" or "the start time is in the past", are normal results, not errors in the code. So the service layer does not throw exceptions for them. It returns a `ServiceResponse<T>`. The `ServiceResponse` knows its result code and its HTTP status, and it produces the `ApiResponse<T>` body, so the controller sends both in one line.
+Expected outcomes, such as "no bay is free" or "the start time is in the past", are normal results, not errors in the code. So the services do not throw exceptions for them. Each service returns a result that is either a success with data or a failure with a code. The result also knows which HTTP status belongs to its code, so every endpoint answers in the same way.
 
 ```mermaid
 flowchart LR
-    H["Booking handler<br/>returns ServiceResponse&lt;AppointmentDto&gt;"]
-    M["ServiceResponse.ToApiResponse()<br/>builds the body: Success, Code,<br/>Message, DetailMessage, Data"]
-    S["ServiceResponse.HttpStatusCode<br/>2 → 201 · 1300–1399 → 409<br/>1400–1499 → 422 · …"]
-    R["HTTP response<br/>status + ApiResponse body<br/>+ X-Trace-Id header"]
+    S["Service<br/>returns a result:<br/>success + data, or failure + code"]
+    C["Controller"]
+    R["HTTP response<br/>status from the code<br/>+ standard body + X-Trace-Id header"]
     E["Unexpected exception"]
-    X["ExceptionErrorCodeMapper<br/>Npgsql / EF / cancellation → Code"]
-    H --> M --> R
-    H --> S --> R
-    E --> X --> H
+    X["Turned into an error code<br/>and written to the log"]
+    S --> C --> R
+    E --> X --> S
 ```
 
-| Type | Project · used by | What it holds |
-|---|---|---|
-| `ServiceResponse<T>` | ModelContracts · returned by services | `Success`, `Data`, `SuccessCode` or `ErrorCode`, an optional custom `Message`, `DetailMessage`, and the `Exception` if there was one. Created with `SetSuccess`, `SetError` or `SetException`. `Map` turns an entity into a DTO, and `BindAsync` runs the next step only if the previous one succeeded. `HttpStatusCode` gives the status for its code, and `ToApiResponse` builds the response body. All the logic is here. |
-| `ApiResponse<T>` | ModelContracts · sent by controllers | The JSON body and nothing else: `Message`, `DetailMessage`, `Success`, `Code`, `Data`. It has no logic and no `Exception`, so an exception can never be sent to the client by mistake. |
-| `ApiResponseSuccessCode`, `ApiResponseErrorCode` | ModelContracts | The codes, each with a `[Description]` that becomes the `Message`. Errors are grouped by hundreds, and each group maps to one HTTP status. |
-| `ExceptionErrorCodeMapper` | ModelContracts | Turns an unexpected exception into a code, for example a lost PostgreSQL connection into `1101` DatabaseUnavailable. Used by `ServiceResponse`, so every service classifies failures the same way. |
+| Part | Role |
+|---|---|
+| `ServiceResponse` | The result a service returns. It decides the code, the message and the HTTP status. |
+| `ApiResponse` | The JSON body the client receives. It only carries the result and has no logic of its own. |
+| Result codes | One list of numbered codes. Each range of codes maps to one HTTP status (see 3.7). |
 
-For a booking, the result travels back like this:
+For a booking:
 
-1. The booking handler checks the booking rules. If one is broken, for example the start time is in the past, it returns a failed `ServiceResponse` with code `1404` StartTimeInPast. Nothing is thrown.
-2. If no bay or qualified technician is free, it returns a failed `ServiceResponse` with code `1300` NoBayAvailable.
-3. If the appointment is saved, it returns a successful `ServiceResponse` with the appointment as `Data` and code `2` Created.
-4. The controller sends the `ServiceResponse`'s `HttpStatusCode` as the response status and its `ToApiResponse()` as the body. `ToApiResponse()` fills `Success`, `Code`, `Message`, `DetailMessage` and `Data`: the message is the description of the code, and a plain success with an empty list is reported as code `1` SuccessNoRecords. For a `201` the controller also sets the `Location` header to `/api/appointments/{Id}`.
+1. If a booking rule is broken, the service returns a failure with that rule's code, for example `1404` StartTimeInPast. Nothing is thrown.
+2. If no bay or qualified technician is free, it returns a failure with code `1300` or `1301`.
+3. If the appointment is saved, it returns a success with the appointment and code `2` Created.
 
-The controller holds no `if`/`else` logic for outcomes, so every endpoint maps results to HTTP in the same way.
+The controller sends the result's HTTP status and body, and adds the `Location` header for a `201`. It has no logic of its own for the different outcomes.
 
-Input-format errors found by ASP.NET Core before the controller runs, and any exception that escapes a controller, are also returned as an `ApiResponse` (`1002` and `5xx` codes), so the client only ever has to handle one body shape.
-
-`ApiResponse`, `ServiceResponse`, the codes and the exception mapper live in their own project, [ModelContracts](../Src/ModelContracts/Common/). It has no ASP.NET Core dependency, so the Application and API layers can both reference it. `ApiResponse` is only the shape of the JSON body; everything that decides a result lives in `ServiceResponse`, so the two never disagree and the API project needs no mapping code of its own.
+An unexpected exception, such as a lost database connection, is caught by the service, written to the log and turned into a failure code. The exception text is never sent to the client. Input that cannot be read at all, for example malformed JSON, is answered with the same body and code `1002`. So the client only ever has to handle one body shape.
 
 ### 3.9 Booking rules
 
@@ -383,13 +361,23 @@ The design was reviewed against the [OWASP API Security Top 10](https://owasp.or
 
 | Risk (OWASP) | Where it applies here | How it is handled |
 |---|---|---|
-| **API1** Broken object level authorization | `GET /api/appointments/{Id}` returns customer and vehicle details to anyone who knows the ID. | The gateway authenticates every caller, and the service is not reachable except through it. Before production, the service also checks that the caller is allowed to see that appointment. Appointment IDs are UUIDv7, which are hard to guess but reveal when the appointment was created, so they are not treated as a secret. |
+| **API1** Broken object level authorization | `GET /api/appointments/{Id}` returns customer and vehicle details to anyone who knows the ID. | The gateway authenticates every caller, and the service is meant to be reachable only through it. A check that the caller may see that appointment is needed before production and is not part of this version. Appointment IDs are UUIDv7, which are hard to guess but reveal when the appointment was created, so they are not treated as a secret. |
 | **API3** Broken object property level authorization | Responses could include more data than the client needs. | Responses are built from DTOs, never from database entities. Only the fields in the API contract are returned. Clients cannot set server-owned fields such as `EndTime`, `Status`, the bay or the technician. |
-| **API4** Unrestricted resource consumption | A flood of booking requests could overload the database. | Each request is stopped after 10 seconds, the request body has a size limit, and the database lock wait is capped at 3 seconds. Rate limiting per client is done at the gateway. |
-| **API8** Security misconfiguration | Development settings could reach a real environment, or errors could expose internals. | Swagger UI and the OpenAPI document are only served in Development. Unexpected errors return an empty `DetailMessage` outside Development. The Development-only settings in Docker Compose (Grafana anonymous admin, PostgreSQL published on port 5432, default passwords) are for local use only. |
-| **API9** Improper inventory management | Old or undocumented endpoints stay exposed. | Every endpoint is in `openapi.yaml`, and the gateway only routes the versions it publishes. |
+| **API4** Unrestricted resource consumption | A flood of booking requests could overload the database. | Waiting for another booking is capped at 3 seconds, a booking is tried at most three times, and start times are limited to the next 90 days. Rate limiting per client is done at the gateway. |
+| **API8** Security misconfiguration | Development settings could reach a real environment, or errors could expose internals. | Swagger UI and the OpenAPI document are only served in the Development and Local environments. Unexpected errors always return an empty `DetailMessage`. The settings in Docker Compose (Grafana anonymous admin, PostgreSQL published on port 5432, default passwords) are for local use only. |
+| **API9** Improper inventory management | Old or undocumented endpoints stay exposed. | The API document is generated from the code, so every endpoint is listed, and the gateway only routes the versions it publishes. |
 | **Injection** | Text and IDs from the request reach SQL queries. | All database access goes through EF Core, which sends values as parameters. IDs are bound as GUIDs, so any other text is rejected before it reaches the database. |
-| **Data exposure in logs** | Personal data could end up in log files. | Logs contain IDs only, never names, emails, phone numbers, VINs or request bodies. |
+| **Data exposure in logs** | Personal data could end up in log files. | Log messages contain IDs only, never names, emails, phone numbers, VINs or request bodies. |
+
+### 3.11 Not in this version
+
+These were part of the design and are not built yet:
+
+- **A time limit per request.** A slow request is not stopped by the service; only the wait for another booking is capped.
+- **Automatic retry when the database connection drops.** The client gets `503` and sends the request again.
+- **A scheduled clean-up of expired idempotency keys.** An expired key is removed when it is next used.
+- **Cancelling or changing an appointment.**
+- **Health check endpoints, Grafana dashboards and alerts** (see 5.5).
 
 ---
 
@@ -397,19 +385,19 @@ The design was reviewed against the [OWASP API Security Top 10](https://owasp.or
 
 | Technology | Used for | Why |
 |---|---|---|
-| **.NET 10 and ASP.NET Core** (controllers) | The API service | Already set up in the project. Long-term support release. Has built-in error responses, request timeouts, OpenAPI support and a testable clock. |
+| **.NET 10 and ASP.NET Core** (controllers) | The API service | Already set up in the project. Long-term support release. Has built-in OpenAPI support and a testable clock. |
 | **PostgreSQL 17** | The database | Its exclusion constraints can enforce "no overlapping bookings" directly in the database. This gives a strong guarantee with very little application code, and it keeps working when the API runs on several servers. |
-| **Entity Framework Core 10 with Npgsql** | Database access and migrations | Quick to write and maintain for this kind of data. Retries short-lived database errors automatically. Raw SQL is used only for the exclusion constraints. |
+| **Entity Framework Core 10 with Npgsql** | Database access and migrations | Quick to write and maintain for this kind of data, and the schema is kept in code as migrations. Raw SQL is used only where EF Core has no equivalent: the exclusion constraints and the short lock taken while a booking is saved. |
 | **UUIDv7** | Appointment IDs | Unique without asking the database, safe to show to clients, and time-ordered so the database index stays efficient. |
 | **FluentValidation** | Checking input format | Keeps input checks in small, readable classes, separate from the business rules. |
 | **Hand-written mapping** | Turning database objects into API responses | There are only a few response types, so simple mapping methods are clearer than a mapping library and are checked by the compiler. |
-| **Result pattern** (`ServiceResponse<T>` and `ApiResponse<T>`) | Returning outcomes from services and building every response body | Expected outcomes such as "slot taken" are returned as values, not thrown, which is cheaper and easier to follow. One envelope and one list of numeric codes means a client handles a single body shape and can branch on `Code`. |
-| **System.Text.Json with PascalCase** | JSON in and out | Built into .NET. Property names are kept exactly as declared in C# (PascalCase), matching .NET naming, and enums are sent as their names. |
+| **Result pattern** (`ServiceResponse` and `ApiResponse`) | Returning outcomes from services and building every response body | Expected outcomes such as "slot taken" are returned as values, not thrown, which is cheaper and easier to follow. One body shape and one list of numeric codes means a client can branch on `Code`. |
+| **System.Text.Json with PascalCase** | JSON in and out | Built into .NET. Property names are kept exactly as declared in C# (PascalCase), and enums are sent as their names. |
 | **Serilog** | Structured logging | Writes logs as JSON with named fields, which makes them easy to search. It adds the trace ID to every log line automatically. |
 | **OpenTelemetry** | Traces and metrics | A vendor-neutral standard, so the monitoring tools can be changed without changing the code. |
 | **OpenTelemetry Collector, Tempo, Prometheus, Loki, Grafana** | Storing and viewing telemetry | Free, open-source tools that run locally in Docker. Grafana links logs, metrics and traces together. |
 | **Docker Compose** | Running everything locally | One command starts the API, the database and the full monitoring stack. |
-| **OpenAPI and Swagger UI** | API documentation and a simple client | Generated from the code by ASP.NET Core. Swagger UI lets anyone try the API in a browser, which serves as the client stub. |
+| **OpenAPI and Swagger UI** | API documentation and a simple client | The API document is generated from the code, and its descriptions come from the comments on the controllers and DTOs, so the documentation is written once, next to the code. Swagger UI lets anyone try the API in a browser, which serves as the client stub. |
 | **xUnit, Testcontainers and WebApplicationFactory** | Automated tests | Tests run against a real PostgreSQL in Docker. The double-booking protection depends on real database behaviour, so it cannot be tested with an in-memory fake. |
 | **gitleaks, Trivy and OWASP ZAP** | Security testing | Free, widely used tools that each cover one layer: gitleaks finds secrets in the git history, Trivy finds known vulnerabilities and risky settings in the Docker image and configuration, and ZAP attacks the running API using its OpenAPI description. All three run in Docker, so nothing needs installing. |
 | **SonarQube for IDE** | Static code analysis in the editor | Finds bugs, security vulnerabilities, security hotspots and code smells in the C# code while it is being written, with no server to run. |
@@ -428,41 +416,65 @@ Every request gets a **trace ID**. The same ID appears in:
 
 If a customer reports a problem and quotes the trace ID, support can paste it into Grafana and see the logs and the full trace for that request.
 
-If the caller already has a trace ID, the service continues it instead of starting a new one. It accepts the standard W3C `traceparent` header first, and the simpler `X-Trace-Id` header second.
+If the caller already has a trace and sends the standard W3C `traceparent` header, the service continues that trace and does not start a new one.
 
 ### 5.2 Logging
 
-- Logs are written as JSON to the console and sent to Loki.
-- One summary line is written per request: method, route, status code and duration.
-- Important booking events have their own log messages, for example `BookingConfirmed`, `BookingConflict` and `IdempotentReplay`, each with the IDs involved.
+- Logs are written as JSON to the console and to a daily file, and are sent to Loki.
+- One summary line is written per request: method, path, status code and duration.
+- A confirmed booking and a booking that lost a race to another one each have their own log message, with the IDs involved. Unexpected errors are logged with their error code.
 - No personal data is logged: no names, emails, phone numbers or vehicle VINs, and no request bodies.
 - A client that cancels its own request is logged as information, not as an error.
 
 ### 5.3 Metrics
 
-| Metric | What it shows |
-|---|---|
-| Bookings created | Booking volume, by dealership and service type |
-| Booking conflicts | How often slots are already taken, by reason |
-| Booking retries | How often a booking had to try again because of a clash |
-| Idempotency outcomes | New, replayed, mismatched or still-running keys |
-| Booking duration | How long bookings take |
-| Availability duration | How long availability checks take |
-| Built-in metrics | HTTP request times, .NET memory and threads, and database connection pool use |
+The service records six business metrics of its own, next to the built-in ones.
 
-Metric labels only use values with a small, fixed set of options, such as the conflict reason. IDs of appointments or customers are never used as labels.
+| Metric | Name in Prometheus | What it shows |
+|---|---|---|
+| Bookings created | `scheduler_bookings_created_total` | Booking volume, by dealership and service type |
+| Booking conflicts | `scheduler_bookings_conflicts_total` | How often the requested time was not available, by reason: no bay, no technician, vehicle already booked, or slot contended |
+| Booking retries | `scheduler_bookings_retries_total` | How often a booking had to look again because another booking took its bay, technician or vehicle first |
+| Idempotency outcomes | `scheduler_idempotency_outcomes_total` | What happened to requests that sent an `Idempotency-Key`: new, replayed, mismatched or still in progress |
+| Booking duration | `scheduler_booking_duration_seconds` | How long booking requests take, by outcome |
+| Availability duration | `scheduler_availability_duration_seconds` | How long availability checks take, by outcome |
+| Built-in metrics | `http_server_*`, `dotnet_*`, `db_client_*` | HTTP request times, .NET memory and threads, and database connection use |
+
+A replayed request is not counted as a new booking, because its appointment was counted when it was first made.
+
+Metric labels only use values with a small, fixed set of options, such as the conflict reason, plus the dealership and the service type code. IDs of appointments, customers or vehicles are never used as labels.
 
 ### 5.4 Tracing
 
-Each booking produces a trace that shows its steps: input check, each booking attempt, choosing the bay and technician, and saving. Database queries appear as their own steps automatically. A clash is recorded on the trace with its reason, so a slow or failed booking can be explained step by step.
+Each request produces a trace: one step for the HTTP request and one step for every database query it runs. So a slow booking shows which query took the time, and a booking that had to retry shows its repeated queries.
 
-In development every request is traced. In production, a sample of normal requests would be kept, plus all errors and all slow requests.
+Every request is traced. Requests for the API documentation pages are left out. In production, a sample of normal requests would be kept, plus all errors and all slow requests.
 
 ### 5.5 Dashboards, alerts and health
 
+These are planned and are not part of this version:
+
 - **Dashboard:** booking response time, error rate, conflict rate by reason, replay rate and database connection use.
-- **Alerts:** more than 1 % of requests failing with a server error over 5 minutes, booking response time (95th percentile) above 500 ms, or the readiness check failing.
-- **Health checks:** `/health/live` shows the service is running; `/health/ready` shows it can reach the database.
+- **Alerts:** more than 1 % of requests failing with a server error over 5 minutes, or booking response time (95th percentile) above 500 ms.
+- **Health checks:** one endpoint that shows the service is running and one that shows it can reach the database.
+
+Until then, the same information can be read in Grafana's Explore view (see 5.6).
+
+### 5.6 Finding the data in Grafana
+
+Grafana runs at `http://localhost:3000` when the stack is started with Docker Compose, and its three data sources are set up automatically. Open **Explore**, pick a data source, and query by the service name `ServiceSchedulerApi`.
+
+| To see | Data source | Example query |
+|---|---|---|
+| The trace of one request | Tempo | Paste the value of the `X-Trace-Id` response header |
+| All recent traces | Tempo | `{ resource.service.name = "ServiceSchedulerApi" }` |
+| Bookings created, by service type | Prometheus | `sum by (service_type) (scheduler_bookings_created_total)` |
+| Conflicts, by reason | Prometheus | `sum by (reason) (scheduler_bookings_conflicts_total)` |
+| Logs of the service | Loki | `{service_name="ServiceSchedulerApi"}` |
+
+The three are linked: a log line in Loki has a link to its trace in Tempo, and a trace in Tempo has a link back to its logs.
+
+The addresses the API sends its telemetry to are settings. An empty address switches that destination off, so the API also runs with no monitoring stack beside it.
 
 ---
 
@@ -500,7 +512,7 @@ I used Gemini to compare the four scenarios by how much real backend engineering
 | C. Sales Lead Tool | A list, a detail view and an activity log. Mostly reading and writing records. |
 | D. Document Viewer | Calling two mocked services in parallel and combining the results. The difficult parts are simulated. |
 
-Scenario A has a real rule to protect under load, which makes the design choices meaningful and testable. It is also close to Keyloop's own domain, since dealerships schedule workshop jobs every day. And it can be proven with a clear test: send 20 bookings at once to a dealership with 2 bays, and exactly 2 must succeed with no overlaps in the database.
+Scenario A has a real rule to protect under load, which makes the design choices meaningful and testable. It is also close to Keyloop's own domain, since dealerships schedule workshop jobs every day. And it can be proven with a clear test: send 8 bookings at once for one slot at a dealership with 2 bays and 2 qualified technicians, and exactly 2 must succeed, each with its own bay and technician.
 
 ### 6.4 Edge cases the AI helped me find
 
@@ -518,12 +530,12 @@ Scenario A has a real rule to protect under load, which makes the design choices
 I did not accept AI claims about database or library behaviour without evidence. So far I have checked:
 
 - **The double-booking constraints, on a real PostgreSQL 17 database.** An overlapping booking for the same bay is rejected; back-to-back bookings are accepted; an overlapping cancelled booking is accepted; a status of `Unknown` is rejected.
-- **The monitoring stack.** I started it with Docker Compose, sent test data, and confirmed that traces reach Tempo, metrics reach Prometheus, and Grafana can show both.
+- **The monitoring stack.** I started it with Docker Compose, sent test data, and confirmed that traces reach Tempo, metrics reach Prometheus, logs reach Loki, and Grafana can show all three.
 - **The database schema** compiles to valid PostgreSQL.
-- **The API contract** passes an OpenAPI linter and loads in Swagger UI without errors.
+- **The API document** generated from the code loads in Swagger UI without errors, and a test checks that it lists the three endpoints with the agreed field names.
 - **All diagrams** render without errors.
 - **The Docker images** used in Compose exist at the pinned versions.
 
-The remaining claims, such as how PostgreSQL behaves when two transactions clash, how retries interact with transactions, and how the trace ID is picked up from request headers, will be proven by automated tests against a real database in Testcontainers. I will check that each test fails when the protection it covers is removed, so I know it really catches the problem.
+The claims about behaviour under load are covered by automated tests against a real PostgreSQL started by Testcontainers: simultaneous bookings of one slot never double-book a bay or technician, simultaneous retries with one idempotency key create one appointment, and the database rejects overlapping bookings, an `Unknown` status, and a technician from another dealership.
 
 AI-generated code is also checked with SonarQube for IDE, the same as code I write by hand. AI tools can produce code that compiles and passes its own tests but still has problems, such as a missing `await`, a `CancellationToken` that is not passed on, or an exception that is caught and ignored. SonarQube for IDE flags these in the editor as soon as the code is opened, so I fix them before committing.

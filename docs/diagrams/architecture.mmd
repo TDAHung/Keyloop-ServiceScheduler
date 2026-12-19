@@ -7,39 +7,36 @@ config:
       bottom: 24
 ---
 flowchart TB
-    Client["Client stub<br/>Swagger UI · .http · cURL"]
+    Client["Client stub<br/>Swagger UI · cURL"]
     GW["API Gateway (external)<br/>auth · versioning /v1.0.1/api/… → /api/…"]
 
     subgraph Host["ServiceScheduler.Api (stateless, scales out)"]
         direction TB
-        MW["Middleware<br/>X-Trace-Id · request log · timeouts · ApiResponse errors"]
-        CTRL["Controllers (unversioned)<br/>Appointments · Availability"]
-        subgraph App["Application"]
+        MW["Middleware<br/>X-Trace-Id header · request log"]
+        CTRL["Controllers<br/>Appointments · Availability"]
+        subgraph Svc["Services"]
             direction TB
-            BOOK["BookAppointment<br/>Handler"]
-            AVQ["GetAvailability<br/>Query"]
-            IDEM["Idempotency<br/>Guard"]
+            BOOK["Appointment service<br/>booking · safe retries"]
+            AVQ["Availability<br/>service"]
             VAL["Validators"]
+            MET["Business<br/>metrics"]
         end
-        subgraph Dom["Domain · no dependencies"]
+        subgraph Rules["Business rules · no database code"]
             direction TB
-            TS["TimeSlot<br/>overlap rule"]
-            CALC["Availability<br/>Calculator"]
-            ALLOC["Allocation<br/>Policy"]
+            SR["Scheduling rules<br/>overlap · free slots · choice of bay and technician"]
         end
-        subgraph Infra["Infrastructure"]
+        subgraph Data["Data access"]
             direction TB
-            DB["SchedulerDbContext<br/>EF Core 10"]
-            WR["AppointmentWriter<br/>23P01 → error code"]
-            SEED["Migrations<br/>+ seed"]
-            JOB["Idempotency<br/>cleanup job"]
+            REPO["Repositories"]
+            DB["DbContext<br/>EF Core 10"]
+            SEED["Migrations + seed data<br/>applied at startup"]
         end
-        MW --> CTRL --> App
-        App --> Dom
-        App --> Infra
+        MW --> CTRL --> Svc
+        Svc --> Rules
+        Svc --> Data
     end
 
-    PG[("PostgreSQL 17<br/>exclusion constraints<br/>tstzrange '[)'")]
+    PG[("PostgreSQL 17<br/>exclusion constraints<br/>no overlapping bookings")]
 
     subgraph Obs["Observability"]
         direction TB
@@ -55,18 +52,18 @@ flowchart TB
         LOKI --> GRAF
     end
 
-    Client -->|"HTTPS JSON · Idempotency-Key<br/>traceparent / X-Trace-Id"| GW
-    GW -->|"/api/… · X-Forwarded-Prefix"| MW
-    Infra -->|"Npgsql pool"| PG
-    Host -. "OTLP traces + metrics · Serilog logs" .-> Obs
+    Client -->|"HTTPS JSON · Idempotency-Key"| GW
+    GW -->|"/api/…"| MW
+    Data -->|"Npgsql pool"| PG
+    Host -. "traces + metrics (OTLP) · logs (Serilog)" .-> Obs
 
     classDef api fill:#dae8fc,stroke:#6c8ebf,color:#1a1a1a
     classDef domain fill:#d5e8d4,stroke:#82b366,color:#1a1a1a
     classDef data fill:#fff2cc,stroke:#d6b656,color:#1a1a1a
     classDef obs fill:#f5f5f5,stroke:#999999,color:#1a1a1a
     classDef client fill:#e1d5e7,stroke:#9673a6,color:#1a1a1a
-    class MW,CTRL,BOOK,AVQ,IDEM,VAL,DB,WR,SEED,JOB api
-    class TS,CALC,ALLOC domain
+    class MW,CTRL,BOOK,AVQ,VAL,MET,REPO,DB,SEED api
+    class SR domain
     class PG data
     class COL,TEMPO,PROM,LOKI,GRAF obs
     class Client,GW client
