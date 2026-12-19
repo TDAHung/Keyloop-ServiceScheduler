@@ -48,6 +48,9 @@ public static class ObservabilityExtensions
     {
         var version = configuration["Version"];
 
+        // The log uploads to Loki are the API's own housekeeping, not part of any request, so they get no trace.
+        var lokiAddress = Uri.TryCreate(setting.LokiUrl, UriKind.Absolute, out var lokiUri) ? lokiUri.Authority : null;
+
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(
                 setting.ServiceName, serviceVersion: string.IsNullOrWhiteSpace(version) ? null : version))
@@ -56,7 +59,9 @@ public static class ObservabilityExtensions
                 tracing
                     .AddAspNetCoreInstrumentation(options => options.Filter = context =>
                         !UntracedPaths.Any(path => context.Request.Path.StartsWithSegments(path)))
-                    .AddHttpClientInstrumentation()
+                    .AddHttpClientInstrumentation(options => options.FilterHttpRequestMessage = request =>
+                        lokiAddress is null
+                        || !string.Equals(request.RequestUri?.Authority, lokiAddress, StringComparison.OrdinalIgnoreCase))
                     .AddNpgsql();
 
                 if (!string.IsNullOrWhiteSpace(setting.OtlpTraceEndpoint))

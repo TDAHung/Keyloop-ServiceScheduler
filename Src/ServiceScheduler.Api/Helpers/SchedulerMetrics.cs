@@ -13,6 +13,13 @@ public sealed class SchedulerMetrics
 {
     public const string MeterName = "ServiceScheduler";
 
+    /// <summary>Bucket limits for the duration histograms, in seconds (5 ms to 10 s). Without them the SDK uses
+    /// limits meant for milliseconds, and every request would fall into one bucket.</summary>
+    private static readonly InstrumentAdvice<double> DurationBuckets = new()
+    {
+        HistogramBucketBoundaries = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10]
+    };
+
     private readonly Counter<long> _bookingsCreated;
     private readonly Counter<long> _bookingConflicts;
     private readonly Counter<long> _bookingRetries;
@@ -33,9 +40,9 @@ public sealed class SchedulerMetrics
         _idempotencyOutcomes = meter.CreateCounter<long>(
             "scheduler.idempotency.outcomes", description: "What happened to requests that sent an Idempotency-Key, by outcome.");
         _bookingDuration = meter.CreateHistogram<double>(
-            "scheduler.booking.duration", unit: "s", description: "How long a booking request took, by outcome.");
+            "scheduler.booking.duration", unit: "s", description: "How long a booking request took, by outcome.", advice: DurationBuckets);
         _availabilityDuration = meter.CreateHistogram<double>(
-            "scheduler.availability.duration", unit: "s", description: "How long an availability request took, by outcome.");
+            "scheduler.availability.duration", unit: "s", description: "How long an availability request took, by outcome.", advice: DurationBuckets);
     }
 
     /// <summary>Records one finished booking request: its duration, and a booking, a conflict or an idempotency
