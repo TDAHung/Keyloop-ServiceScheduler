@@ -5,8 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using ModelContracts.Common;
 using Npgsql;
-// Program is a static class, which cannot be a type argument. WebApplicationFactory only needs
-// a public type from the API assembly to find its entry point, so the middleware stands in for it.
+
 using ApiEntryPoint = ServiceScheduler.Api.Middlewares.TraceIdResponseHeaderMiddleware;
 
 namespace ServiceScheduler.Api.Tests;
