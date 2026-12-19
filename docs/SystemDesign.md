@@ -152,7 +152,7 @@ Each appointment has a **status**, stored as an enum:
 |---|---|
 | `Unknown` | The status was never set. It exists only because C# enums default to `0`. The database refuses to store it, so a coding mistake cannot create an appointment that looks booked but does not hold its slot. |
 | `Confirmed` | A booked appointment. It holds its bay, technician and vehicle for its time slot. |
-| `Cancelled` | Kept for history. It no longer holds the slot. (Cancelling is not part of this version.) |
+| `Cancelled` | Kept for history. It no longer holds the slot. Nothing sets this status yet (see 3.11). |
 
 The full schema, with every column and key, is in [database.dbml](diagrams/database.dbml).
 
@@ -363,23 +363,28 @@ The design was reviewed against the [OWASP API Security Top 10](https://owasp.or
 
 | Risk (OWASP) | Where it applies here | How it is handled |
 |---|---|---|
-| **API1** Broken object level authorization | `GET /api/appointments/{Id}` returns customer and vehicle details to anyone who knows the ID. | The gateway authenticates every caller, and the service is meant to be reachable only through it. A check that the caller may see that appointment is needed before production and is not part of this version. Appointment IDs are UUIDv7, which are hard to guess but reveal when the appointment was created, so they are not treated as a secret. |
+| **API1** Broken object level authorization | `GET /api/appointments/{Id}` returns customer and vehicle details to anyone who knows the ID. | The gateway authenticates every caller, and the service is meant to be reachable only through it. The service itself does not check which caller may read which appointment. Appointment IDs are UUIDv7, which are hard to guess but reveal when the appointment was created, so they are not treated as a secret. |
 | **API3** Broken object property level authorization | Responses could include more data than the client needs. | Responses are built from DTOs, never from database entities. Only the fields in the API contract are returned. Clients cannot set server-owned fields such as `EndTime`, `Status`, the bay or the technician. |
-| **API4** Unrestricted resource consumption | A flood of booking requests could overload the database. | Waiting for another booking is capped at 3 seconds, a booking is tried at most three times, and start times are limited to the next 90 days. Rate limiting per client is done at the gateway. |
+| **API4** Unrestricted resource consumption | A flood of booking requests could overload the database. | Waiting for another booking is capped at 3 seconds, a booking is tried at most three times, and start times are limited to the next 90 days. |
 | **API8** Security misconfiguration | Development settings could reach a real environment, or errors could expose internals. | Swagger UI and the OpenAPI document are only served in the Development and Local environments. Unexpected errors always return an empty `DetailMessage`. The settings in Docker Compose (Grafana anonymous admin, PostgreSQL published on port 5432, default passwords) are for local use only. |
 | **API9** Improper inventory management | Old or undocumented endpoints stay exposed. | The API document is generated from the code, so every endpoint is listed, and the gateway only routes the versions it publishes. |
 | **Injection** | Text and IDs from the request reach SQL queries. | All database access goes through EF Core, which sends values as parameters. IDs are bound as GUIDs, so any other text is rejected before it reaches the database. |
 | **Data exposure in logs** | Personal data could end up in log files. | Log messages contain IDs only, never names, emails, phone numbers, VINs or request bodies. |
 
-### 3.11 Not in this version
+### 3.11 Edge cases not handled in this version
 
-These were part of the design and are not built yet:
+Scenario A asks for three things: a booking for a vehicle, service type and dealership at a desired time; a check that a service bay and a qualified technician are both free for the whole service; and a saved appointment that links the customer, vehicle, technician and bay. The edge cases below belong to those three requirements and are not handled yet.
 
-- **A time limit per request.** A slow request is not stopped by the service; only the wait for another booking is capped.
-- **Automatic retry when the database connection drops.** The client gets `503` and sends the request again.
-- **A scheduled clean-up of expired idempotency keys.** An expired key is removed when it is next used.
-- **Cancelling or changing an appointment.**
-- **Health check endpoints and alerts** (see 5.5).
+| Requirement | Edge case | What happens today |
+|---|---|---|
+| Booking | The customer wants to cancel or move an appointment. | There is no request for it. The appointment keeps its bay, technician and time. The `Cancelled` status exists and frees the slot in the database, but nothing sets it. |
+| Booking | The customer or the vehicle is new. | Customers and vehicles come from seed data only. A booking for an unknown customer or vehicle is refused with `422`. |
+| Booking | The job takes longer than one working day. | It is refused, because the whole appointment must fit within the opening hours of one day. |
+| Availability | The dealership is closed on some days, such as Sundays or public holidays. | Opening hours are the same every day, so those days can be booked. |
+| Availability | A technician is on leave, on another shift, or on a break. | Every active technician counts as free for the whole of the opening hours. |
+| Availability | A service needs a particular kind of bay, for example one with a lift. | Any active bay can be given to any service. |
+| Availability | Time is needed between two jobs to move the car or clean the bay. | There is no gap: the next appointment can start the minute the previous one ends. |
+| Appointment record | A bay or technician is switched to inactive while it still has future appointments. | It gets no new bookings, but its existing appointments stay as they are and are not moved to another bay or technician. |
 
 ---
 
@@ -401,7 +406,6 @@ These were part of the design and are not built yet:
 | **Docker Compose** | Running everything locally | One command starts the API, the database and the full monitoring stack. |
 | **OpenAPI and Swagger UI** | API documentation and a simple client | The API document is generated from the code, and its descriptions come from the comments on the controllers and DTOs, so the documentation is written once, next to the code. Swagger UI lets anyone try the API in a browser, which serves as the client stub. |
 | **xUnit, Testcontainers and WebApplicationFactory** | Automated tests | Tests run against a real PostgreSQL in Docker. The double-booking protection depends on real database behaviour, so it cannot be tested with an in-memory fake. |
-| **gitleaks, Trivy and OWASP ZAP** | Security testing | Free, widely used tools that each cover one layer: gitleaks finds secrets in the git history, Trivy finds known vulnerabilities and risky settings in the Docker image and configuration, and ZAP attacks the running API using its OpenAPI description. All three run in Docker, so nothing needs installing. |
 | **SonarQube for IDE** | Static code analysis in the editor | Finds bugs, security vulnerabilities, security hotspots and code smells in the C# code while it is being written, with no server to run. |
 
 ## 5. Observability strategy
@@ -450,9 +454,9 @@ Metric labels only use values with a small, fixed set of options, such as the co
 
 Each request produces a trace: one step for the HTTP request and one step for every database query it runs. So a slow booking shows which query took the time, and a booking that had to retry shows its repeated queries.
 
-Every request is traced. Requests for the API documentation pages are left out, and so are the service's own log uploads to Loki, so the list of traces only shows real API requests. In production, a sample of normal requests would be kept, plus all errors and all slow requests.
+Every request is traced. Requests for the API documentation pages are left out, and so are the service's own log uploads to Loki, so the list of traces only shows real API requests.
 
-### 5.5 Business dashboard, alerts and health
+### 5.5 Business dashboard
 
 Grafana loads one dashboard automatically when the stack starts: **Service Scheduler - Business metrics**, in the folder *Service Scheduler*. It is built only on the six business metrics from 5.3, and every number follows the time range selected at the top of the dashboard.
 
@@ -465,11 +469,6 @@ Grafana loads one dashboard automatically when the stack starts: **Service Sched
 | **Response time** | How long does a customer wait? | Median and 95th-percentile time of booking and availability requests |
 
 The counts on the dashboard are exact whole numbers: a booking made straight after the service starts is counted too. Each reason and outcome keeps the same colour on every chart, and the colours were checked to stay distinguishable for colour-blind readers in both the dark and the light Grafana theme.
-
-Two things are planned and are not part of this version:
-
-- **Alerts:** more than 1 % of requests failing with a server error over 5 minutes, or booking response time (95th percentile) above 500 ms.
-- **Health checks:** one endpoint that shows the service is running and one that shows it can reach the database.
 
 ### 5.6 Finding the data in Grafana
 
@@ -493,23 +492,37 @@ The addresses the API sends its telemetry to are settings. An empty address swit
 
 ### 6.1 Tools and what each was used for
 
-I used three AI tools, each for a different job. All decisions stayed with me.
+I used three AI tools, each for a different job. The initial design and every decision are mine. The AI tools reviewed the design, redrew it and produced the repetitive parts.
 
 | Step | Tool | What I used it for | What I did with the result |
 |---|---|---|---|
-| 1. Research | **Google Gemini** | A broad technical overview before touching the code: common design patterns and a draft architecture, a first list of edge cases, the trade-offs between options (for example ways to prevent double booking, and whether to use a cache), general system design, and a comparison of the four scenarios to decide which one to take. | I kept the ideas that fitted the challenge and dropped the rest. What remained became the list of decisions and constraints I gave to the next tool. |
-| 2. Design in the repository | **Claude Code** | Read the challenge PDF and the existing project, then wrote this document, the diagrams, the database schema, the API contract and the Docker Compose setup. It also pointed out problems in the starting project, such as an empty `docker-compose.yml` and a mapping library that now needs a paid licence. | I reviewed every decision and section, asked for changes, and ran the setup to check that it works. |
-| 3. Planning the implementation and version control | **Cursor** | Read the codebase and identified what had changed, then suggested how to organise the work in git: a branch for each piece of work and a commit for each logical change, with commit messages. From the design it also made an implementation plan and a checklist to follow step by step. | I chose the final branch names and commit messages, and used the plan and checklist to work through the implementation in order, ticking items off as each was finished and tested. |
-| 4. Checking | Me | Testing the AI's claims against a real PostgreSQL database, running the monitoring stack, and validating the diagrams and API contract. | See 6.5. |
+| 1. Research | **Google Gemini** | A broad technical overview before touching the code: common design patterns and a draft architecture, a first list of edge cases, the trade-offs between options (for example ways to prevent double booking, and whether to use a cache), general system design, and a comparison of the four scenarios to decide which one to take. | I kept the ideas that fitted the challenge and dropped the rest. What remained went into my initial design. |
+| 2. Initial design | Me | The first architecture, booking flow and database diagrams, and the list of decisions and constraints. | This is what I gave to Claude Code. |
+| 3. Review and generation in the repository | **Claude Code** | Reviewing the challenge and my design, redrawing the diagrams, and generating code and configuration from my database diagram. The table below lists each job. | I reviewed each result, asked for changes, and ran it to check that it works (see 6.5). |
+| 4. Planning the implementation and version control | **Cursor** | Read the codebase and identified what had changed, then suggested how to organise the work in git: a branch for each piece of work and a commit for each logical change, with commit messages. From the design it also made an implementation plan and a checklist to follow step by step. | I chose the final branch names and commit messages, and used the plan and checklist to work through the implementation in order, ticking items off as each was finished and tested. |
+| 5. Checking | Me | Testing the AI's claims against a real PostgreSQL database, running the monitoring stack, and validating the diagrams and API contract. | See 6.5. |
+
+What I used Claude Code for:
+
+| Job | What I gave it | What it produced |
+|---|---|---|
+| **Review of the challenge** | My own Markdown rewrite of the challenge, not the PDF. The rewrite holds only what Scenario A needs, as plain text, so each session spends fewer tokens on the brief and has more room for the code. | A check of my design against the three requirements of Scenario A, with the gaps and edge cases it found (see 6.4). It also pointed out problems in the starting project, such as an empty `docker-compose.yml` and a mapping library that now needs a paid licence. |
+| **Diagrams** | My initial diagrams. | The same designs redrawn so they are cleaner and easier to read: the architecture and sequence diagrams in this document, the booking flow ([booking-flow.drawio](diagrams/booking-flow.drawio)) and the database diagram ([database.dbml](diagrams/database.dbml)). |
+| **Models and data configuration** | My database diagram. | The model classes and the EF Core configuration for every table: columns, keys, relationships and the constraints that prevent double booking. |
+| **Seed data** | The models and the places I wanted to demonstrate. | Seeders with fixed IDs: one dealership in the UK and two in Vietnam, with their bays, technicians, skills, service types, customers and vehicles. |
+| **Swagger** | The controllers and request and response types. | The description of each endpoint, field and response code that Swagger UI shows. |
+| **Grafana dashboard** | The business metrics from 5.3. | The business dashboard described in 5.5. |
+| **NuGet package review** | The package list of the solution. | A check of every package, including the ones pulled in indirectly, against the published list of known vulnerabilities (result in 6.5). |
 
 Gemini was faster for open questions that did not need the code. Claude Code worked inside the project, so its output matched the real setup (.NET 10, PostgreSQL, Serilog, OpenTelemetry) rather than a generic template. Cursor, working from the same codebase, turned the finished design into small, ordered steps with matching branches and commits, so the history shows one change at a time and each step can be reviewed on its own. When the tools disagreed, I treated that as a sign that the point needed checking.
 
 ### 6.2 How I prompted
 
-- **Context first.** I asked Claude Code to read the challenge PDF and inspect the project before suggesting anything, so its design was based on what was actually there.
-- **A clear role and a fixed list of questions.** I asked it to act as a principal backend architect and to give a decision, with trade-offs, on six specific topics: project structure and API, double booking, idempotency, whether to use Redis or WebSockets, parallel tasks, and cancellation. I stated the overlap rule and the use of UTC myself, so they could not drift.
+- **A short brief instead of the PDF.** I rewrote the challenge as a Markdown file and gave Claude Code that file. It is read at the start of every session, so a smaller brief saves tokens every time.
+- **My design first, then a review.** I gave Claude Code my initial design and asked it to act as a principal backend architect and review it, with trade-offs, on six specific topics: project structure and API, double booking, idempotency, whether to use Redis or WebSockets, parallel tasks, and cancellation. I stated the overlap rule and the use of UTC myself, so they could not drift.
 - **Assumptions written down.** I told it to ask questions only if it was truly blocked, and otherwise to write each assumption down. These became the booking rules in 3.9.
-- **Small, specific follow-ups.** I then changed the design one point at a time, for example removing the version number from the routes because the gateway handles it, adding the `Unknown` status, renaming the trace header to `X-Trace-Id`, redrawing the architecture diagram, and replacing the error format with my own Result pattern (`ServiceResponse` and `ApiResponse`) and PascalCase JSON. For the Result pattern I gave Claude Code the `ApiResponse` class I already use, and it adapted it to this project's PostgreSQL errors and booking codes.
+- **Generate from the diagram, not from a description.** For the models, the data configuration and the seed data I pointed Claude Code at my database diagram, so the tables, columns and constraints in the code are the ones I designed. For the diagrams I asked it to keep my structure and only improve the layout and wording.
+- **Small, specific follow-ups.** I then changed the result one point at a time, for example removing the version number from the routes because the gateway handles it, adding the `Unknown` status, renaming the trace header to `X-Trace-Id`, redrawing the architecture diagram, and replacing the error format with my own Result pattern (`ServiceResponse` and `ApiResponse`) and PascalCase JSON. For the Result pattern I gave Claude Code the `ApiResponse` class I already use, and it adapted it to this project's PostgreSQL errors and booking codes.
 - **A plan before code.** I asked Cursor to read the codebase and the changes, then suggest the branch and commits for each change and turn the design into a plan and checklist. I implement by following that checklist, so nothing in the design is forgotten and every change has its own commit.
 
 ### 6.3 Why I chose Scenario A
@@ -544,7 +557,11 @@ I did not accept AI claims about database or library behaviour without evidence.
 - **The monitoring stack.** I started it with Docker Compose, sent test data, and confirmed that traces reach Tempo, metrics reach Prometheus, logs reach Loki, and Grafana can show all three.
 - **The database schema** compiles to valid PostgreSQL.
 - **The API document** generated from the code loads in Swagger UI without errors, and a test checks that it lists the three endpoints with the agreed field names.
-- **All diagrams** render without errors.
+- **All diagrams** render without errors, and I compared each redrawn diagram with my original and with the code.
+- **The generated models and data configuration.** The migration built from them is applied to a real PostgreSQL in the tests, and the tests check the constraints one by one.
+- **The seed data.** Tests check that it is added only once and that a booking can be made with it.
+- **The Grafana dashboard.** I sent a known mix of requests and compared every number on the dashboard with Prometheus. They matched exactly.
+- **The NuGet packages.** `dotnet list package --vulnerable --include-transitive` reports no known vulnerability in any of the three projects (checked on 20 December 2026). The only remark is that `xunit` 2.9.3 is marked as legacy in favour of `xunit.v3`, which is not a security problem.
 - **The Docker images** used in Compose exist at the pinned versions.
 
 The claims about behaviour under load are covered by automated tests against a real PostgreSQL started by Testcontainers: simultaneous bookings of one slot never double-book a bay or technician, simultaneous retries with one idempotency key create one appointment, and the database rejects overlapping bookings, an `Unknown` status, and a technician from another dealership.
