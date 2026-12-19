@@ -21,6 +21,7 @@ static class Program
         if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Local"))
         {
             app.MapOpenApi();
+            app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "Service Scheduler API"));
         }
 
         app.UseHttpsRedirection();
