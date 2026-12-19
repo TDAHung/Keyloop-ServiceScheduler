@@ -2,18 +2,22 @@ name: service-scheduler
 
 services:
   api:
-    name: service-scheduler-api
+    container_name: service-scheduler-api
     build:
       context: .
       dockerfile: Src/ServiceScheduler.Api/Dockerfile
+      tags:
+        - service-scheduler-api:dev
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: Local
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__ServiceSchedulerConnectionString: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-scheduler};Username=${POSTGRES_USER:-scheduler};Password=${POSTGRES_PASSWORD:-scheduler}"
-      OTEL_SERVICE_NAME: service-scheduler-api
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
-      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
-      Serilog__Loki__Uri: http://loki:3100
+      Database__InitializeOnStartup: "true"
+      Version: "dev"
+      # Where the API sends its telemetry (the OpenTelemetry section of appsettings.json).
+      OpenTelemetry__OtlpTraceEndpoint: http://otel-collector:4317
+      OpenTelemetry__OtlpMetricEndpoint: http://otel-collector:4317
+      OpenTelemetry__LokiUrl: http://loki:3100
     ports:
       - "8080:8080"
     depends_on:
@@ -27,7 +31,7 @@ services:
 
   postgres:
     image: postgres:17-alpine
-    name: service-scheduler-db
+    container_name: service-scheduler-db
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-scheduler}
       POSTGRES_USER: ${POSTGRES_USER:-scheduler}
@@ -44,7 +48,7 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.130.0
-    name: otel-collector
+    container_name: otel-collector-service-scheduler
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
       - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
@@ -56,7 +60,7 @@ services:
 
   tempo:
     image: grafana/tempo:2.8.2
-    name: tempo
+    container_name: tempo-service-scheduler
     command: ["-config.file=/etc/tempo/tempo.yaml"]
     volumes:
       - ./observability/tempo.yaml:/etc/tempo/tempo.yaml:ro
@@ -65,7 +69,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v3.5.0
-    name: prometheus
+    container_name: prometheus-service-scheduler
     command:
       - --config.file=/etc/prometheus/prometheus.yaml
       - --enable-feature=exemplar-storage
@@ -79,14 +83,14 @@ services:
 
   loki:
     image: grafana/loki:3.5.3
-    name: loki
+    container_name: loki
     command: ["-config.file=/etc/loki/local-config.yaml"]
     ports:
       - "3100:3100"
 
   grafana:
     image: grafana/grafana:12.1.0
-    name: grafana
+    container_name: grafana-service-scheduler
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
