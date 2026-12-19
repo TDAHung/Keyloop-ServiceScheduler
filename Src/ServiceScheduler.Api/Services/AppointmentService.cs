@@ -80,7 +80,7 @@ public class AppointmentService(
 
             return appointment is null
                 ? ServiceResponse<AppointmentDto>.SetError(ApiResponseErrorCode.NotFound, $"Appointment {id} does not exist.")
-                : appointment.ToDto();
+                : ServiceResponse<AppointmentDto>.SetSuccess(appointment.ToDto());
         }
         catch (Exception ex)
         {
@@ -140,7 +140,8 @@ public class AppointmentService(
                 $"No technician at dealership {dealership.Id} is qualified for {serviceType.Code}.");
         }
 
-        return new BookingRequest(dealership, serviceType, customer, vehicle, start, end, bays, qualified);
+        return ServiceResponse<BookingRequest>.SetSuccess(
+            new BookingRequest(dealership, serviceType, customer, vehicle, start, end, bays, qualified));
     }
 
     /// <summary>Finds a free bay and a free qualified technician and saves the appointment. Another booking can take
@@ -213,7 +214,7 @@ public class AppointmentService(
             switch (saved)
             {
                 case BookingSaveResult.Saved:
-                    Logger.LogInformation(
+                    _logger.LogInformation(
                         "Appointment {AppointmentId} booked at dealership {DealershipId}: bay {ServiceBayId}, technician {TechnicianId}, attempt {Attempt}",
                         appointment.Id, dealership.Id, bay.Id, technician.Id, attempt);
                     return ServiceResponse<AppointmentDto>.SetSuccess(dto, ApiResponseSuccessCode.Created);
@@ -226,7 +227,7 @@ public class AppointmentService(
 
                 default:
                     // The bay, technician, vehicle or key was taken while this booking was being written.
-                    Logger.LogInformation(
+                    _logger.LogInformation(
                         "Booking at dealership {DealershipId} lost a race ({Reason}) on attempt {Attempt}",
                         dealership.Id, saved, attempt);
                     break;

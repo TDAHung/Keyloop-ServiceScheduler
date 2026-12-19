@@ -52,7 +52,7 @@ public class ResponseMappingTests
     [Fact]
     public void Failure_Becomes_Error_Envelope_With_Description_And_Detail()
     {
-        ServiceResponse<AppointmentDto> service = ApiResponseErrorCode.NoBayAvailable;
+        var service = ServiceResponse<AppointmentDto>.SetError(ApiResponseErrorCode.NoBayAvailable);
 
         var body = service.ToApiResponse();
 

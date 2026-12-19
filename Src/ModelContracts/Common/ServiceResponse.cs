@@ -45,12 +45,6 @@ public sealed class ServiceResponse<T>
     public static ServiceResponse<T> SetException(Exception ex, ApiModule module = ApiModule.Common)
         => SetError(ExceptionErrorCodeMapper.ToErrorCode(ex, module), ex.Message, ex);
 
-    /// <summary>Lets a service write <c>return appointment;</c> for the plain success case.</summary>
-    public static implicit operator ServiceResponse<T>(T data) => SetSuccess(data);
-
-    /// <summary>Lets a service write <c>return ApiResponseErrorCode.NoBayAvailable;</c>.</summary>
-    public static implicit operator ServiceResponse<T>(ApiResponseErrorCode code) => SetError(code);
-
     /// <summary>Transforms the data of a success (for example entity → DTO); a failure passes through unchanged.</summary>
     public ServiceResponse<TOut> Map<TOut>(Func<T, TOut> map)
         => Success

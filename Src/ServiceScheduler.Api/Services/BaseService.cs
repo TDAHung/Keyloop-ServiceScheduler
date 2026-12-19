@@ -6,7 +6,7 @@ namespace ServiceScheduler.Api.Services;
 /// <c>SetSuccess</c> and <c>SetError</c>, and hands anything unexpected to <see cref="HandleException{T}"/>.</summary>
 public abstract class BaseService(ILogger logger)
 {
-    protected readonly ILogger Logger = logger;
+    protected readonly ILogger _logger = logger;
 
     /// <summary>Turns an unexpected exception into a failed response. The exception goes to the log; the client gets
     /// the error code only, never the exception text. A cancelled request is not an error, so it is logged as
@@ -17,9 +17,9 @@ public abstract class BaseService(ILogger logger)
         var code = ExceptionErrorCodeMapper.ToErrorCode(exception, module);
 
         if (code == ApiResponseErrorCode.RequestCancelled)
-            Logger.LogInformation("{Operation}: the request was cancelled", operation);
+            _logger.LogInformation("{Operation}: the request was cancelled", operation);
         else
-            Logger.LogError(exception, "{Operation} failed with code {Code}", operation, code);
+            _logger.LogError(exception, "{Operation} failed with code {Code}", operation, code);
 
         return ServiceResponse<T>.SetError(code, exception: exception);
     }
