@@ -1,0 +1,12 @@
+# Loads every dashboard JSON file in this folder into Grafana at startup, in the folder "Service Scheduler".
+apiVersion: 1
+
+providers:
+  - name: service-scheduler
+    folder: Service Scheduler
+    type: file
+    disableDeletion: false
+    allowUiUpdates: true            # the dashboard can be edited in Grafana; the file wins again when it changes
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards

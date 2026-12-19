@@ -15,6 +15,15 @@ public class ServiceTypeConfiguration : IEntityTypeConfiguration<ServiceType>
         builder.Property(s => s.Code).HasMaxLength(50);
         builder.Property(s => s.Name).HasMaxLength(100);
 
-        builder.HasIndex(s => s.Code).IsUnique();
+        // Lets an appointment point at (dealership, service type) together, so the database refuses a service type
+        // of another dealership.
+        builder.HasAlternateKey(s => new { s.DealershipId, s.Id });
+
+        builder.HasIndex(s => new { s.DealershipId, s.Code }).IsUnique();
+
+        builder.HasOne(s => s.Dealership)
+            .WithMany(d => d.ServiceTypes)
+            .HasForeignKey(s => s.DealershipId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

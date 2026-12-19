@@ -18,4 +18,6 @@ public class Dealership
     public ICollection<ServiceBay> ServiceBays { get; set; } = [];
 
     public ICollection<Technician> Technicians { get; set; } = [];
+
+    public ICollection<ServiceType> ServiceTypes { get; set; } = [];
 }

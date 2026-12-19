@@ -80,14 +80,14 @@ namespace ServiceScheduler.Api.Data.Migrations
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("ix_appointments_customer_id");
 
-                    b.HasIndex("ServiceTypeId")
-                        .HasDatabaseName("ix_appointments_service_type_id");
-
                     b.HasIndex("VehicleId")
                         .HasDatabaseName("ix_appointments_vehicle_id");
 
                     b.HasIndex("DealershipId", "ServiceBayId")
                         .HasDatabaseName("ix_appointments_dealership_id_service_bay_id");
+
+                    b.HasIndex("DealershipId", "ServiceTypeId")
+                        .HasDatabaseName("ix_appointments_dealership_id_service_type_id");
 
                     b.HasIndex("DealershipId", "StartUtc")
                         .HasDatabaseName("ix_appointments_dealership_start");
@@ -271,6 +271,10 @@ namespace ServiceScheduler.Api.Data.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("code");
 
+                    b.Property<Guid>("DealershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dealership_id");
+
                     b.Property<int>("DurationMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("duration_minutes");
@@ -284,9 +288,12 @@ namespace ServiceScheduler.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_service_types");
 
-                    b.HasIndex("Code")
+                    b.HasAlternateKey("DealershipId", "Id")
+                        .HasName("ak_service_types_dealership_id_id");
+
+                    b.HasIndex("DealershipId", "Code")
                         .IsUnique()
-                        .HasDatabaseName("ix_service_types_code");
+                        .HasDatabaseName("ix_service_types_dealership_id_code");
 
                     b.ToTable("service_types", null, t =>
                         {
@@ -407,13 +414,6 @@ namespace ServiceScheduler.Api.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_appointments_dealerships_dealership_id");
 
-                    b.HasOne("ModelContracts.Models.ServiceType", "ServiceType")
-                        .WithMany()
-                        .HasForeignKey("ServiceTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_appointments_service_types_service_type_id");
-
                     b.HasOne("ModelContracts.Models.Vehicle", "Vehicle")
                         .WithMany()
                         .HasForeignKey("VehicleId")
@@ -428,6 +428,14 @@ namespace ServiceScheduler.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_appointments_service_bays_dealership_id_service_bay_id");
+
+                    b.HasOne("ModelContracts.Models.ServiceType", "ServiceType")
+                        .WithMany()
+                        .HasForeignKey("DealershipId", "ServiceTypeId")
+                        .HasPrincipalKey("DealershipId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_appointments_service_types_dealership_id_service_type_id");
 
                     b.HasOne("ModelContracts.Models.Technician", "Technician")
                         .WithMany()
@@ -469,6 +477,18 @@ namespace ServiceScheduler.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_service_bays_dealerships_dealership_id");
+
+                    b.Navigation("Dealership");
+                });
+
+            modelBuilder.Entity("ModelContracts.Models.ServiceType", b =>
+                {
+                    b.HasOne("ModelContracts.Models.Dealership", "Dealership")
+                        .WithMany("ServiceTypes")
+                        .HasForeignKey("DealershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_service_types_dealerships_dealership_id");
 
                     b.Navigation("Dealership");
                 });
@@ -526,6 +546,8 @@ namespace ServiceScheduler.Api.Data.Migrations
             modelBuilder.Entity("ModelContracts.Models.Dealership", b =>
                 {
                     b.Navigation("ServiceBays");
+
+                    b.Navigation("ServiceTypes");
 
                     b.Navigation("Technicians");
                 });

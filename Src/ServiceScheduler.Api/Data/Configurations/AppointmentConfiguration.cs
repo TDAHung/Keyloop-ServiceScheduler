@@ -38,7 +38,8 @@ public class AppointmentConfiguration : IEntityTypeConfiguration<Appointment>
 
         builder.HasOne(a => a.ServiceType)
             .WithMany()
-            .HasForeignKey(a => a.ServiceTypeId)
+            .HasForeignKey(a => new { a.DealershipId, a.ServiceTypeId })
+            .HasPrincipalKey(s => new { s.DealershipId, s.Id })
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(a => a.Technician)

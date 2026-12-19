@@ -46,9 +46,16 @@ Table technicians {
 
 Table service_types {
   id uuid [pk]
-  code varchar(50) [not null, unique, note: 'e.g. OIL_CHANGE, MAJOR_SERVICE']
+  dealership_id uuid [not null, ref: > dealerships.id, note: 'The one dealership that offers this service']
+  code varchar(50) [not null, note: 'e.g. OIL_CHANGE, MAJOR_SERVICE. Unique within a dealership']
   name varchar(100) [not null]
   duration_minutes int [not null, note: 'CHECK (duration_minutes > 0). end_utc = start_utc + duration']
+
+  indexes {
+    (dealership_id, id) [unique, name: 'ak_service_types_dealership_id_id', note: 'Target of the composite FK from appointments']
+    (dealership_id, code) [unique, name: 'ix_service_types_dealership_id_code']
+  }
+  Note: 'Each dealership has its own list of service types.'
 }
 
 Table technician_skills {
@@ -92,7 +99,7 @@ Table appointments {
   dealership_id uuid [not null, ref: > dealerships.id]
   customer_id uuid [not null, ref: > customers.id]
   vehicle_id uuid [not null, ref: > vehicles.id]
-  service_type_id uuid [not null, ref: > service_types.id]
+  service_type_id uuid [not null]
   technician_id uuid [not null]
   service_bay_id uuid [not null]
   start_utc timestamptz [not null]
@@ -124,6 +131,7 @@ Table idempotency_records {
 // Composite FKs: the technician and bay must belong to the appointment's dealership.
 Ref: appointments.(dealership_id, technician_id) > technicians.(dealership_id, id)
 Ref: appointments.(dealership_id, service_bay_id) > service_bays.(dealership_id, id)
+Ref: appointments.(dealership_id, service_type_id) > service_types.(dealership_id, id)
 
 TableGroup catalog [color: #6c8ebf] {
   dealerships
