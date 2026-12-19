@@ -100,6 +100,7 @@ The editable sources for the diagrams are in [`docs/diagrams`](diagrams):
 | Database schema | [diagrams/database.dbml](diagrams/database.dbml) | dbdiagram.io → Import → DBML |
 | Booking flow | [diagrams/booking-flow.drawio](diagrams/booking-flow.drawio) | app.diagrams.net → Open from → Device |
 | API contract | Generated from the code | Swagger UI at `/swagger` on the running service |
+| Business dashboard | [service-scheduler-business.json](../observability/grafana/provisioning/dashboards/service-scheduler-business.json) | Grafana → Dashboards → Service Scheduler (loaded automatically) |
 
 ---
 
@@ -125,7 +126,7 @@ The service is one ASP.NET Core application. It keeps no state in memory between
 | **Validators** | Check the shape of the input: required fields and correct formats. |
 | **Scheduling rules** | The business rules as plain code with no database access: when two time slots overlap, which start times are free, which bay and technician to pick, and the dealership's opening hours. |
 | **Repositories** | Everything that talks to PostgreSQL: reading the data, saving a booking in one transaction, and turning a database rejection into a clear booking result. |
-| **Migrations and seed data** | Create the database schema and add demo data when the service starts. This is controlled by a setting and is switched on for local runs and Docker Compose. |
+| **Migrations and seed data** | Create the database schema and add demo data when the service starts: one dealership in the UK and two in Vietnam, each with its own bays, technicians, customers and vehicles. This is controlled by a setting and is switched on for local runs and Docker Compose. |
 | **Standard response** | Every response, success or error, has the same body. Services return a result (success with data, or failure with a code) and never throw exceptions for expected outcomes such as "no bay free". |
 | **Business metrics** | Count bookings, conflicts, retries and idempotency outcomes, and time booking and availability requests (see 5.3). |
 
@@ -141,7 +142,7 @@ The code has two projects and one test project:
 
 | Component | Role |
 |---|---|
-| **PostgreSQL 17** | Stores dealerships, service bays, technicians and their skills, service types, customers, vehicles, appointments and idempotency keys. It is also the final guard against double booking (see below). |
+| **PostgreSQL 17** | Stores dealerships with their service bays, technicians and service types, plus technician skills, customers, vehicles, appointments and idempotency keys. It is also the final guard against double booking (see below). |
 
 The rule "no two confirmed appointments may overlap for the same bay, technician or vehicle" is written into the database as three **exclusion constraints**. If two requests try to save overlapping appointments, PostgreSQL accepts the first and rejects the second, no matter how many API servers are running. Appointments that touch end-to-start (09:00–10:00 then 10:00–11:00) are allowed.
 
@@ -163,7 +164,7 @@ The full schema, with every column and key, is in [database.dbml](diagrams/datab
 | **Tempo** | Stores traces, so a single request can be followed step by step. |
 | **Prometheus** | Stores metrics such as booking counts, conflicts and response times. |
 | **Loki** | Stores the structured application logs, which the API sends to it directly. |
-| **Grafana** | One screen over all three. From a log line you can jump to its trace, and from a trace back to its logs. |
+| **Grafana** | One screen over all three. From a log line you can jump to its trace, and from a trace back to its logs. It also shows the business dashboard (see 5.5). |
 
 ---
 
@@ -345,6 +346,7 @@ An unexpected exception, such as a lost database connection, is caught by the se
 |---|---|
 | Time | Times must include a time-zone offset. They are stored in UTC. Opening hours are checked in the dealership's own time zone, so daylight-saving changes are handled. |
 | Overlap | Two appointments overlap if one starts before the other ends. Back-to-back appointments do not overlap. |
+| Service types | Each dealership has its own list of service types. A service type can only be booked at the dealership it belongs to, and its code is unique within that dealership. |
 | Duration | Each service type has a fixed duration. There is no gap between jobs. |
 | Start time | Must be on a 15-minute boundary, in the future, no more than 90 days ahead, and the whole appointment must fit within opening hours on one day. |
 | Technicians | A technician can do a service type only if they have that skill. Technicians work the dealership's opening hours. |
@@ -377,7 +379,7 @@ These were part of the design and are not built yet:
 - **Automatic retry when the database connection drops.** The client gets `503` and sends the request again.
 - **A scheduled clean-up of expired idempotency keys.** An expired key is removed when it is next used.
 - **Cancelling or changing an appointment.**
-- **Health check endpoints, Grafana dashboards and alerts** (see 5.5).
+- **Health check endpoints and alerts** (see 5.5).
 
 ---
 
@@ -448,21 +450,30 @@ Metric labels only use values with a small, fixed set of options, such as the co
 
 Each request produces a trace: one step for the HTTP request and one step for every database query it runs. So a slow booking shows which query took the time, and a booking that had to retry shows its repeated queries.
 
-Every request is traced. Requests for the API documentation pages are left out. In production, a sample of normal requests would be kept, plus all errors and all slow requests.
+Every request is traced. Requests for the API documentation pages are left out, and so are the service's own log uploads to Loki, so the list of traces only shows real API requests. In production, a sample of normal requests would be kept, plus all errors and all slow requests.
 
-### 5.5 Dashboards, alerts and health
+### 5.5 Business dashboard, alerts and health
 
-These are planned and are not part of this version:
+Grafana loads one dashboard automatically when the stack starts: **Service Scheduler - Business metrics**, in the folder *Service Scheduler*. It is built only on the six business metrics from 5.3, and every number follows the time range selected at the top of the dashboard.
 
-- **Dashboard:** booking response time, error rate, conflict rate by reason, replay rate and database connection use.
+| Section | Question it answers | What it shows |
+|---|---|---|
+| **Overview** | How is booking doing? | Six headline numbers: bookings created, booking requests, conflict rate, lost races retried, and the 95th-percentile time of booking and availability requests |
+| **Bookings** | What is being booked, and where? | Bookings over time by service type, totals by service type, and totals by dealership |
+| **Conflicts and outcomes** | How often is a requested time not available, and why? | Conflicts over time by reason, totals by reason, and all booking requests by outcome |
+| **Safe retries** | How often do clients retry, and how often do bookings race each other? | Outcomes of requests that sent an `Idempotency-Key`, and lost races retried over time |
+| **Response time** | How long does a customer wait? | Median and 95th-percentile time of booking and availability requests |
+
+The counts on the dashboard are exact whole numbers: a booking made straight after the service starts is counted too. Each reason and outcome keeps the same colour on every chart, and the colours were checked to stay distinguishable for colour-blind readers in both the dark and the light Grafana theme.
+
+Two things are planned and are not part of this version:
+
 - **Alerts:** more than 1 % of requests failing with a server error over 5 minutes, or booking response time (95th percentile) above 500 ms.
 - **Health checks:** one endpoint that shows the service is running and one that shows it can reach the database.
 
-Until then, the same information can be read in Grafana's Explore view (see 5.6).
-
 ### 5.6 Finding the data in Grafana
 
-Grafana runs at `http://localhost:3000` when the stack is started with Docker Compose, and its three data sources are set up automatically. Open **Explore**, pick a data source, and query by the service name `ServiceSchedulerApi`.
+Grafana runs at `http://localhost:3000` when the stack is started with Docker Compose, and its three data sources are set up automatically. For anything the dashboard does not show, open **Explore**, pick a data source, and query by the service name `ServiceSchedulerApi`.
 
 | To see | Data source | Example query |
 |---|---|---|
