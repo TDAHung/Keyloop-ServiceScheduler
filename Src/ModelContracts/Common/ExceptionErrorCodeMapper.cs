@@ -4,8 +4,8 @@ using Npgsql;
 namespace ModelContracts.Common;
 
 /// <summary>
-/// Picks the error code for an exception. Shared by <see cref="ApiResponse{T}.SetException(Exception, ApiModule)"/> and
-/// <see cref="ServiceResponse{T}.SetException(Exception, ApiModule)"/> so both layers classify failures the same way.
+/// Picks the error code for an exception. Used by <see cref="ServiceResponse{T}.SetException(Exception, ApiModule)"/>,
+/// so every service classifies failures the same way.
 /// </summary>
 public static class ExceptionErrorCodeMapper
 {
