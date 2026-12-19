@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using ModelContracts.Models;
 using ServiceScheduler.Api.Data;
-using ServiceScheduler.Api.Models;
 using ServiceScheduler.Api.Repositories.Interfaces;
 
 namespace ServiceScheduler.Api.Repositories;

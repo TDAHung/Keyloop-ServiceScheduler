@@ -1,4 +1,4 @@
-using ServiceScheduler.Api.Models;
+using ModelContracts.Models;
 
 namespace ServiceScheduler.Api.Repositories.Interfaces;
 
