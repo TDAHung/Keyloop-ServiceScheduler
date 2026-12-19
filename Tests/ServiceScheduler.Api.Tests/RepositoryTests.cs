@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContracts.Models;
 using Npgsql;
-using ServiceScheduler.Api.Models;
 using ServiceScheduler.Api.Models.Enums;
 using ServiceScheduler.Api.Repositories.Interfaces;
 

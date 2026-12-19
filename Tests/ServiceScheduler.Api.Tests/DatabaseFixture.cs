@@ -2,8 +2,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContracts.Models;
 using ServiceScheduler.Api.Data;
-using ServiceScheduler.Api.Models;
 using Testcontainers.PostgreSql;
 
 using ApiEntryPoint = ServiceScheduler.Api.Middlewares.TraceIdResponseHeaderMiddleware;
@@ -57,6 +57,7 @@ public sealed class DatabaseFixture : WebApplicationFactory<ApiEntryPoint>, IAsy
 
         var serviceType = new ServiceType { Id = Guid.NewGuid(), Code = $"OIL_{unique}", Name = "Oil change", DurationMinutes = 60 };
         var otherServiceType = new ServiceType { Id = Guid.NewGuid(), Code = $"MOT_{unique}", Name = "MOT", DurationMinutes = 45 };
+        var unstaffedServiceType = new ServiceType { Id = Guid.NewGuid(), Code = $"TYRE_{unique}", Name = "Tyres", DurationMinutes = 30 };
 
         var dealership = NewDealership("North");
         var otherDealership = NewDealership("South");
@@ -74,16 +75,30 @@ public sealed class DatabaseFixture : WebApplicationFactory<ApiEntryPoint>, IAsy
 
         var customer = new Customer
         {
-            Id = Guid.NewGuid(), FirstName = "Sam", LastName = "Taylor", Email = $"sam.{unique}@example.com"
+            Id = Guid.NewGuid(),
+            FirstName = "Sam",
+            LastName = "Taylor",
+            Email = $"sam.{unique}@example.com"
         };
         var vehicleA = NewVehicle(customer, $"A{unique[..16]}");
         var vehicleB = NewVehicle(customer, $"B{unique[..16]}");
+        var vehicleC = NewVehicle(customer, $"C{unique[..16]}");
+
+        var otherCustomer = new Customer
+        {
+            Id = Guid.NewGuid(),
+            FirstName = "Robin",
+            LastName = "Shaw",
+            Email = $"robin.{unique}@example.com"
+        };
+        var otherCustomerVehicle = NewVehicle(otherCustomer, $"D{unique[..16]}");
 
         await InScopeAsync(async services =>
         {
             var db = services.GetRequiredService<ServiceSchedulerDbContext>();
-            db.AddRange(serviceType, otherServiceType, dealership, otherDealership, bayA, bayB, closedBay);
-            db.AddRange(technicianA, technicianB, unqualified, inactive, elsewhere, customer, vehicleA, vehicleB);
+            db.AddRange(serviceType, otherServiceType, unstaffedServiceType, dealership, otherDealership, bayA, bayB, closedBay);
+            db.AddRange(technicianA, technicianB, unqualified, inactive, elsewhere, customer, vehicleA, vehicleB, vehicleC);
+            db.AddRange(otherCustomer, otherCustomerVehicle);
             await db.SaveChangesAsync();
         });
 
@@ -91,12 +106,42 @@ public sealed class DatabaseFixture : WebApplicationFactory<ApiEntryPoint>, IAsy
             dealership.Id, serviceType.Id, customer.Id,
             bayA.Id, bayB.Id, closedBay.Id,
             technicianA.Id, technicianB.Id, unqualified.Id, inactive.Id, elsewhere.Id,
-            vehicleA.Id, vehicleB.Id);
+            vehicleA.Id, vehicleB.Id, vehicleC.Id,
+            otherServiceType.Id, unstaffedServiceType.Id, otherCustomerVehicle.Id);
+    }
+
+    /// <summary>Adds more vehicles for a customer, for tests that need many bookings of the same slot.</summary>
+    public async Task<List<Guid>> AddVehiclesAsync(Guid customerId, int count)
+    {
+        var vehicles = Enumerable.Range(0, count)
+            .Select(_ => new Vehicle
+            {
+                Id = Guid.NewGuid(),
+                CustomerId = customerId,
+                Vin = Guid.NewGuid().ToString("N")[..17].ToUpperInvariant(),
+                Make = "Ford",
+                Model = "Focus",
+                Year = 2022
+            })
+            .ToList();
+
+        await InScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<ServiceSchedulerDbContext>();
+            db.AddRange(vehicles);
+            await db.SaveChangesAsync();
+        });
+
+        return vehicles.Select(v => v.Id).ToList();
     }
 
     private static Dealership NewDealership(string name) => new()
     {
-        Id = Guid.NewGuid(), Name = name, TimeZone = "Europe/London", OpensAt = new TimeOnly(8, 0), ClosesAt = new TimeOnly(18, 0)
+        Id = Guid.NewGuid(),
+        Name = name,
+        TimeZone = "Europe/London",
+        OpensAt = new TimeOnly(8, 0),
+        ClosesAt = new TimeOnly(18, 0)
     };
 
     private static Technician NewTechnician(Dealership dealership, string name, ServiceType skill)
@@ -108,7 +153,12 @@ public sealed class DatabaseFixture : WebApplicationFactory<ApiEntryPoint>, IAsy
 
     private static Vehicle NewVehicle(Customer customer, string vin) => new()
     {
-        Id = Guid.NewGuid(), CustomerId = customer.Id, Vin = vin, Make = "Ford", Model = "Focus", Year = 2022
+        Id = Guid.NewGuid(),
+        CustomerId = customer.Id,
+        Vin = vin,
+        Make = "Ford",
+        Model = "Focus",
+        Year = 2022
     };
 }
 
@@ -116,4 +166,13 @@ public sealed record SeedData(
     Guid DealershipId, Guid ServiceTypeId, Guid CustomerId,
     Guid BayA, Guid BayB, Guid ClosedBay,
     Guid TechnicianA, Guid TechnicianB, Guid UnqualifiedTechnician, Guid InactiveTechnician, Guid TechnicianElsewhere,
-    Guid VehicleA, Guid VehicleB);
+    Guid VehicleA, Guid VehicleB, Guid VehicleC,
+    Guid OneTechnicianServiceTypeId, Guid UnstaffedServiceTypeId, Guid OtherCustomerVehicle);
+
+/// <summary>Test classes in this collection share one PostgreSQL container. Each test seeds its own dealership,
+/// so they do not affect each other.</summary>
+[CollectionDefinition(Name)]
+public sealed class DatabaseCollection : ICollectionFixture<DatabaseFixture>
+{
+    public const string Name = "Database";
+}

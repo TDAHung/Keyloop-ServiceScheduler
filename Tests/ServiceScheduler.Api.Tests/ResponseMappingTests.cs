@@ -32,7 +32,7 @@ public class ResponseMappingTests
     [InlineData(ApiResponseErrorCode.AppointmentFailed, 500)]
     [InlineData(ApiResponseErrorCode.ExceptionError, 500)]
     public void Error_Codes_Map_To_Http_Status(ApiResponseErrorCode code, int expected)
-        => Assert.Equal(expected, ServiceResponse<AppointmentDto>.SetError(code).ToApiResponse().HttpStatusCode);
+        => Assert.Equal(expected, ServiceResponse<AppointmentDto>.SetError(code).HttpStatusCode);
 
     [Fact]
     public void Created_Service_Response_Becomes_201_With_Envelope()
@@ -42,7 +42,7 @@ public class ResponseMappingTests
 
         var body = service.ToApiResponse();
 
-        Assert.Equal(201, body.HttpStatusCode);
+        Assert.Equal(201, service.HttpStatusCode);
         Assert.True(body.Success);
         Assert.Equal((int)ApiResponseSuccessCode.Created, body.Code);
         Assert.Equal("Resource created successfully.", body.Message);
@@ -56,7 +56,7 @@ public class ResponseMappingTests
 
         var body = service.ToApiResponse();
 
-        Assert.Equal(409, body.HttpStatusCode);
+        Assert.Equal(409, service.HttpStatusCode);
         Assert.False(body.Success);
         Assert.Equal(1300, body.Code);
         Assert.Equal("No service bay is free for the requested time.", body.Message);
@@ -66,11 +66,14 @@ public class ResponseMappingTests
     [Fact]
     public void Empty_Collection_Success_Is_Reported_As_No_Records()
     {
-        var body = ServiceResponse<IReadOnlyList<AppointmentDto>>.SetSuccess([]).ToApiResponse();
+        var service = ServiceResponse<IReadOnlyList<AppointmentDto>>.SetSuccess([]);
+
+        var body = service.ToApiResponse();
 
         Assert.True(body.Success);
         Assert.Equal((int)ApiResponseSuccessCode.SuccessNoRecords, body.Code);
-        Assert.Equal(200, body.HttpStatusCode);
+        Assert.Equal("No matching records were found.", body.Message);
+        Assert.Equal(200, service.HttpStatusCode);
     }
 
     [Fact]
@@ -107,7 +110,7 @@ public class ResponseMappingTests
         Assert.Equal(ApiResponseErrorCode.ExceptionError, Classify(new ArgumentException()));
 
         static ApiResponseErrorCode Classify(Exception ex, ApiModule module = ApiModule.Common)
-            => (ApiResponseErrorCode)ApiResponse<object>.SetException(ex, module).Code;
+            => ServiceResponse<object>.SetException(ex, module).ErrorCode;
 
         static PostgresException Postgres(string sqlState)
             => new("message", "ERROR", "ERROR", sqlState);
@@ -121,7 +124,7 @@ public class ResponseMappingTests
             PropertyNamingPolicy = null,
             Converters = { new JsonStringEnumConverter() }
         };
-        var body = ApiResponse<AppointmentDto>.SetException(new InvalidOperationException("boom"));
+        var body = ServiceResponse<AppointmentDto>.SetException(new InvalidOperationException("boom")).ToApiResponse();
 
         var json = JsonSerializer.Serialize(body, options);
 
