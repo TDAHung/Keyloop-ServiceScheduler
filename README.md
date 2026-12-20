@@ -187,7 +187,7 @@ Things I found this way and had corrected:
 
 ### How I ensured the final quality
 
-- **Tests.** 104 unit tests pass. They cover the scheduling rules, the booking and availability endpoints, the database constraints, safe retries with an `Idempotency-Key`, bookings made at the same moment, the seed data, the business metrics and the generated API document.
+- **Tests.** 104 automated tests pass. They cover the scheduling rules, the booking and availability endpoints, the database constraints, safe retries with an `Idempotency-Key`, bookings made at the same moment, the seed data, the business metrics and the generated API document.
 - **Static analysis.** AI-written code is checked with SonarQube for IDE in the editor, the same as code I write by hand. It catches what compiles and passes tests but is still wrong, such as a missing `await` or an exception that is caught and ignored.
 - **Dependencies.** `dotnet list package --vulnerable --include-transitive` reports no known vulnerability in any project.
 - **Small commits.** Every logical change has its own commit with a message that says what it does, so each step can be reviewed and undone on its own. I made every commit myself.

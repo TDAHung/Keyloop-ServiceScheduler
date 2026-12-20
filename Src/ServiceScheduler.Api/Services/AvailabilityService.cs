@@ -18,7 +18,7 @@ public class AvailabilityService(
     IValidator<GetAvailabilityRequest> _getAvailabilityRequestValidator,
     TimeProvider _timeProvider,
     SchedulerMetrics _schedulerMetrics,
-    ILogger<AvailabilityService> _logger) : BaseService(_logger), IAvailabilityService
+    ILogger<AvailabilityService> logger) : BaseService(logger), IAvailabilityService
 {
     public async Task<ServiceResponse<AvailabilityDto>> GetAsync(
         GetAvailabilityRequest request, CancellationToken cancellationToken = default)

@@ -27,7 +27,7 @@ public class AppointmentService(
     IValidator<CreateAppointmentRequest> _createAppointmentRequestValidator,
     TimeProvider _timeProvider,
     SchedulerMetrics _schedulerMetrics,
-    ILogger<AppointmentService> _logger) : BaseService(_logger), IAppointmentService
+    ILogger<AppointmentService> logger) : BaseService(logger), IAppointmentService
 {
     /// <summary>How many times a booking is written before the client is told the slot is contended.</summary>
     public const int MaxAttempts = 3;
